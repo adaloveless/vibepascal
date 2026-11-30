@@ -438,19 +438,46 @@ function genmultidynarrayadd(p: taddnode): tnode;
 var
   hp,sn : tnode;
   arrp  : tarrayconstructornode;
-  newstatement : tstatementnode;
+  newstatement,holdstatement : tstatementnode;
+  holdblock : tblocknode;
   tempnode    : ttempcreatenode;
+  holds : array of ttempcreatenode;
   para : tcallparanode;
+  i : longint;
+
+  { The operands go to fpc_dynarray_concat_multi as bare pointers, which hold no reference: an operand that has
+    no storage of its own (a call's result, an array constructor) lives in a temp that is released as soon as its
+    pointer is taken, and the next operand's temp could reuse it ("a:=a+['x']+f()" passed the result of f
+    twice and freed ['x'] before the call: the 'x' was lost, or the heap corrupted). Such an operand is kept
+    in a temp of its own until the call is done. }
+  function hold(n: tnode): tnode;
+    var
+      t : ttempcreatenode;
+    begin
+      { storage of its own (a variable, a const parameter: alive until the call is done, and as it is, so the
+        append-in-place of "a:=a+b+c" still sees a reference count of 1) }
+      if valid_for_addr(n,false) then
+        exit(n);
+      t:=ctempcreatenode.create(n.resultdef,n.resultdef.size,tt_persistent,true);
+      addstatement(holdstatement,t);
+      addstatement(holdstatement,cassignmentnode.create(ctemprefnode.create(t),n));
+      SetLength(holds,length(holds)+1);
+      holds[high(holds)]:=t;
+      result:=ctemprefnode.create(t);
+    end;
+
 begin
   arrp:=nil;
+  holds:=nil;
+  holdblock:=internalstatements(holdstatement);
   hp:=p;
   while assigned(hp) and (hp.nodetype=addn) do
     begin
-      sn:=ctypeconvnode.create_internal(taddnode(hp).right.getcopy,voidpointertype);
+      sn:=ctypeconvnode.create_internal(hold(taddnode(hp).right.getcopy),voidpointertype);
       arrp:=carrayconstructornode.create(sn,arrp);
       hp:=taddnode(hp).left;
     end;
-  sn:=ctypeconvnode.create_internal(hp.getcopy,voidpointertype);
+  sn:=ctypeconvnode.create_internal(hold(hp.getcopy),voidpointertype);
   arrp:=carrayconstructornode.create(sn,arrp);
   Include(arrp.arrayconstructornodeflags, acnf_allow_array_constructor);
   if assigned(aktassignmentnode) and
@@ -469,11 +496,21 @@ begin
                 'fpc_dynarray_concat_multi',
                 para
               );
+      if length(holds)>0 then
+        begin
+          addstatement(holdstatement,result);
+          for i:=0 to high(holds) do
+            addstatement(holdstatement,ctempdeletenode.create(holds[i]));
+          result:=holdblock;
+        end
+      else
+        holdblock.free;
       include(aktassignmentnode.assignmentnodeflags,anf_assign_done_in_right);
     end
   else
     begin
-      result:=internalstatements(newstatement);
+      result:=holdblock;
+      newstatement:=holdstatement;
       tempnode:=ctempcreatenode.create(p.resultdef,p.resultdef.size,tt_persistent ,true);
       addstatement(newstatement,tempnode);
       { initialize the temp, since it will be passed to a
@@ -500,6 +537,8 @@ begin
           para
         )
       );
+      for i:=0 to high(holds) do
+        addstatement(newstatement,ctempdeletenode.create(holds[i]));
       addstatement(newstatement,ctempdeletenode.create_normal_temp(tempnode));
       addstatement(newstatement,ctemprefnode.create(tempnode));
     end;
