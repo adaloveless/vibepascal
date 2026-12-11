@@ -59,8 +59,37 @@ fine); a non-constant argument is a compile-time error.
 
 Implemented in `compiler/ninl.pas` (`first_obfuscate`) + `rtl/inc/astrings.inc`
 (`fpc_ansistr_deobfuscate`); the Lazarus IDE we maintain recognizes the intrinsic
-via CodeTools. A general C++-style function-like macro engine is planned as a
-follow-up.
+via CodeTools.
+
+### Function-like macros (C++-grade)
+
+Vibe Pascal extends the classic `{$MACRO ON}` / `{$define NAME:=body}` facility
+(object-like text macros) with **function-like macros** that match the power of the
+C preprocessor:
+
+```pascal
+{$macro on}
+{$define SQUARE(x)   := ((x)*(x))}
+{$define MAXV(a,b)   := (a)+(((b)-(a)) and -ord((b)>(a)))}
+{$define NAMEOF(z)   := #z}                 { # = stringize: NAMEOF(foo) -> 'foo' }
+{$define GLUE(p,q)   := p##q}               { ## = token paste: GLUE(a,b) -> ab   }
+{$define LOGF(...)   := WriteLn(Format(__VA_ARGS__))}   { variadic }
+y := SQUARE(a+1);                           { -> ((a+1)*(a+1)) }
+```
+
+- A macro is function-like when `(` *immediately* follows its name in the definition.
+- At a call site the name must be followed by `(` to expand; used bare it stays a
+  plain identifier (so `FOO` without `(` is untouched).
+- Arguments are split on top-level commas (nested `()`/`[]` and string literals
+  respected) and pre-expanded before substitution, so `SQUARE(SQUARE(2))` works.
+- `#param` stringizes a parameter (disambiguated from char literals: `#13` stays a
+  char literal); `a##b` pastes tokens; `...` + `__VA_ARGS__` capture trailing args.
+- A self-referential macro (`{$define E := E}`) terminates cleanly via a
+  blue-paint guard instead of blowing the nesting limit.
+
+Implemented in `compiler/scanner.pas` (definition parsing + `expand_function_macro`
+/ `preexpand_macros`) and `compiler/symsym.pas` (`tmacro`); the Lazarus IDE expands
+the same syntax via CodeTools (`components/codetools/linkscanner.pas`).
 
 ---
 
