@@ -2615,6 +2615,11 @@ type
         mac : tmacro;
         macropos : SizeInt;
         macrobuffer : array[0..maxmacrolen-1] of char;
+        { VibePascal function-like macro parsing }
+        isfunc, isvariadic : boolean;
+        params : array of string;
+        pname : string;
+        dotcount : longint;
       begin
         current_scanner.skipspace;
         hs:=current_scanner.readid;
@@ -2622,6 +2627,57 @@ type
           begin
             Message(scan_e_emptymacroname);
             exit;
+          end;
+        { VibePascal: a C-style macro whose name is immediately followed by '('
+          (no space) is function-like: NAME(a,b[,...]):=body.  Parse the formal
+          parameter list here, before the ':=' is handled below. }
+        isfunc:=false;
+        isvariadic:=false;
+        params:=nil;
+        if (not macstyle) and (current_scanner.c='(') then
+          begin
+            isfunc:=true;
+            current_scanner.readchar; { consume '(' }
+            current_scanner.skipspace;
+            while (current_scanner.c<>')') and (current_scanner.c<>#26) do
+              begin
+                if current_scanner.c='.' then
+                  begin
+                    { variadic: '...' terminates the formal list }
+                    dotcount:=0;
+                    while current_scanner.c='.' do
+                      begin
+                        inc(dotcount);
+                        current_scanner.readchar;
+                      end;
+                    if dotcount=3 then
+                      isvariadic:=true
+                    else
+                      Message(scan_e_preproc_syntax_error);
+                    current_scanner.skipspace;
+                    break;
+                  end;
+                pname:=current_scanner.readid;
+                if pname='' then
+                  begin
+                    Message(scan_e_preproc_syntax_error);
+                    break;
+                  end;
+                setlength(params,length(params)+1);
+                params[high(params)]:=upcase(pname);
+                current_scanner.skipspace;
+                if current_scanner.c=',' then
+                  begin
+                    current_scanner.readchar;
+                    current_scanner.skipspace;
+                  end
+                else
+                  break;
+              end;
+            if current_scanner.c=')' then
+              current_scanner.readchar
+            else
+              Message(scan_e_preproc_syntax_error);
           end;
         mac:=tmacro(search_macro(hs));
         if not assigned(mac) or (mac.owner <> current_module.localmacrosymtable) then
@@ -2639,6 +2695,10 @@ type
           end;
         Message1(parser_c_macro_defined,mac.name);
         mac.is_used:=true;
+        { VibePascal: (re)set function-like-macro metadata for this definition }
+        mac.is_func_macro:=isfunc;
+        mac.is_variadic:=isvariadic;
+        mac.macroparams:=params;
         if (cs_support_macro in current_settings.moduleswitches) then
           begin
              current_scanner.skipspace;
@@ -4273,6 +4333,429 @@ type
         c:=inputpointer^;
         inc(inputpointer);
 {$endif CHECK_INPUTPOINTER_LIMITS}
+      end;
+
+
+{****************************************************************************
+         VibePascal function-like (C++-grade) macro expansion
+****************************************************************************}
+
+    type
+      tmacroargarray = array of ansistring;
+
+    { Blue-paint self-reference guard: true if a macro expansion named macname is
+      already active on the input-file stack, so it must not be re-expanded. }
+    function macro_being_expanded(const macname: string): boolean;
+      var
+        hp : tinputfile;
+        wanted : string;
+      begin
+        result:=false;
+        wanted:='_Macro_.'+macname;
+        hp:=current_scanner.inputfile;
+        while assigned(hp) do
+          begin
+            if hp.is_macro and (hp.name=wanted) then
+              begin
+                result:=true;
+                exit;
+              end;
+            hp:=hp.next;
+          end;
+      end;
+
+    { Read a function-like macro's actual argument list from the live input.
+      Precondition: current_scanner.c = '('.  Consumes through the matching ')'.
+      Splits on top-level commas, honoring nested ()/[], and single-quoted string
+      literals.  Returns false (after a syntax error) on premature EOF.
+      'NAME()' / 'NAME( )' yield zero arguments. }
+    function read_macro_call_args(out args: tmacroargarray): boolean;
+      var
+        depth : longint;
+        cur : ansistring;
+        started : boolean;
+
+        procedure flusharg;
+        var
+          a,b : longint;
+        begin
+          a:=1; b:=length(cur);
+          while (a<=b) and (cur[a] in [' ',#9]) do inc(a);
+          while (b>=a) and (cur[b] in [' ',#9]) do dec(b);
+          setlength(args,length(args)+1);
+          args[high(args)]:=copy(cur,a,b-a+1);
+          cur:='';
+        end;
+
+      begin
+        result:=false;
+        args:=nil;
+        started:=false;
+        cur:='';
+        current_scanner.readchar; { consume '(' }
+        depth:=0;
+        repeat
+          case current_scanner.c of
+            #26:
+              begin
+                Message(scan_e_preproc_syntax_error);
+                exit;
+              end;
+            '(','[':
+              begin
+                inc(depth); started:=true;
+                cur:=cur+current_scanner.c; current_scanner.readchar;
+              end;
+            ')':
+              begin
+                if depth=0 then
+                  begin
+                    current_scanner.readchar; { consume ')' }
+                    if started then
+                      flusharg;
+                    result:=true;
+                    exit;
+                  end
+                else
+                  begin
+                    dec(depth); cur:=cur+')'; current_scanner.readchar;
+                  end;
+              end;
+            ']':
+              begin
+                if depth>0 then dec(depth);
+                cur:=cur+']'; current_scanner.readchar;
+              end;
+            ',':
+              begin
+                if depth=0 then
+                  begin flusharg; started:=true; current_scanner.readchar; end
+                else
+                  begin cur:=cur+','; current_scanner.readchar; end;
+              end;
+            '''':
+              begin
+                started:=true;
+                cur:=cur+''''; current_scanner.readchar;
+                while current_scanner.c<>#26 do
+                  begin
+                    if current_scanner.c='''' then
+                      begin
+                        cur:=cur+''''; current_scanner.readchar;
+                        if current_scanner.c='''' then
+                          begin cur:=cur+''''; current_scanner.readchar; end
+                        else
+                          break;
+                      end
+                    else
+                      begin cur:=cur+current_scanner.c; current_scanner.readchar; end;
+                  end;
+              end;
+            #10,#13:
+              begin
+                current_scanner.linebreak;
+                cur:=cur+' ';
+                current_scanner.readchar;
+              end;
+            else
+              begin
+                if not (current_scanner.c in [' ',#9]) then
+                  started:=true;
+                cur:=cur+current_scanner.c;
+                current_scanner.readchar;
+              end;
+          end;
+        until false;
+      end;
+
+    { Build a function-like macro's replacement text: substitute formal parameters
+      with their actual arguments, apply '#' stringize and '##' paste, and expand
+      __VA_ARGS__.  Parameters are not substituted inside string literals (only via
+      '#'); '#'<digit> stays a char literal.  The result is re-scanned by the main
+      tokenizer, so macros produced here (incl. from arguments) expand naturally,
+      bounded by the blue-paint guard and the nesting cap. }
+    function expand_function_macro(mac: tmacro; const args: tmacroargarray): ansistring;
+      var
+        body, res, ident : ansistring;
+        i, n, fixedcount, pidx : longint;
+        ch : ansichar;
+
+        function find_param(const nm: ansistring): longint;
+        var k: longint; u: ansistring;
+        begin
+          u:=upper(nm);
+          for k:=0 to high(mac.macroparams) do
+            if mac.macroparams[k]=u then
+              begin find_param:=k; exit; end;
+          find_param:=-1;
+        end;
+
+        function stringize(const s: ansistring): ansistring;
+        var k: longint;
+        begin
+          stringize:='''';
+          for k:=1 to length(s) do
+            if s[k]='''' then
+              stringize:=stringize+''''''
+            else
+              stringize:=stringize+s[k];
+          stringize:=stringize+'''';
+        end;
+
+        function va_args: ansistring;
+        var k: longint;
+        begin
+          va_args:='';
+          for k:=fixedcount to high(args) do
+            begin
+              if k>fixedcount then va_args:=va_args+', ';
+              va_args:=va_args+args[k];
+            end;
+        end;
+
+      begin
+        setlength(body,mac.buflen);
+        if mac.buflen>0 then
+          move(mac.buftext[0],body[1],mac.buflen);
+        fixedcount:=length(mac.macroparams);
+        res:='';
+        n:=length(body);
+        i:=1;
+        while i<=n do
+          begin
+            ch:=body[i];
+            { string literal: copy verbatim, no substitution inside }
+            if ch='''' then
+              begin
+                res:=res+ch; inc(i);
+                while i<=n do
+                  begin
+                    res:=res+body[i];
+                    if body[i]='''' then
+                      begin
+                        inc(i);
+                        if (i<=n) and (body[i]='''') then
+                          begin res:=res+''''; inc(i); end
+                        else
+                          break;
+                      end
+                    else
+                      inc(i);
+                  end;
+                continue;
+              end;
+            { token paste: '##' deletes itself and adjacent whitespace }
+            if (ch='#') and (i<n) and (body[i+1]='#') then
+              begin
+                while (length(res)>0) and (res[length(res)] in [' ',#9]) do
+                  setlength(res,length(res)-1);
+                inc(i,2);
+                while (i<=n) and (body[i] in [' ',#9]) do inc(i);
+                continue;
+              end;
+            { stringize: '#' followed by an identifier }
+            if (ch='#') and (i<n) and (body[i+1] in ['a'..'z','A'..'Z','_']) then
+              begin
+                inc(i);
+                ident:='';
+                while (i<=n) and (body[i] in ['a'..'z','A'..'Z','0'..'9','_']) do
+                  begin ident:=ident+body[i]; inc(i); end;
+                pidx:=find_param(ident);
+                if pidx>=0 then
+                  res:=res+stringize(args[pidx])
+                else if (upper(ident)='__VA_ARGS__') and mac.is_variadic then
+                  res:=res+stringize(va_args)
+                else
+                  res:=res+'#'+ident;
+                continue;
+              end;
+            { identifier: parameter / __VA_ARGS__ substitution }
+            if ch in ['a'..'z','A'..'Z','_'] then
+              begin
+                ident:='';
+                while (i<=n) and (body[i] in ['a'..'z','A'..'Z','0'..'9','_']) do
+                  begin ident:=ident+body[i]; inc(i); end;
+                pidx:=find_param(ident);
+                if pidx>=0 then
+                  begin
+                    if pidx<=high(args) then
+                      res:=res+args[pidx];
+                  end
+                else if (upper(ident)='__VA_ARGS__') and mac.is_variadic then
+                  res:=res+va_args
+                else
+                  res:=res+ident;
+                continue;
+              end;
+            res:=res+ch;
+            inc(i);
+          end;
+        expand_function_macro:=res;
+      end;
+
+    { String version of read_macro_call_args, used while pre-expanding arguments.
+      s[i] must be '('.  Advances i past the matching ')'.  Returns false if the
+      end of the string is reached first. }
+    function split_args_from_string(const s: ansistring; var i: longint; out args: tmacroargarray): boolean;
+      var
+        depth, n : longint;
+        cur : ansistring;
+        started : boolean;
+
+        procedure flusharg;
+        var a,b : longint;
+        begin
+          a:=1; b:=length(cur);
+          while (a<=b) and (cur[a] in [' ',#9]) do inc(a);
+          while (b>=a) and (cur[b] in [' ',#9]) do dec(b);
+          setlength(args,length(args)+1);
+          args[high(args)]:=copy(cur,a,b-a+1);
+          cur:='';
+        end;
+
+      begin
+        result:=false;
+        args:=nil;
+        started:=false;
+        cur:='';
+        n:=length(s);
+        inc(i); { consume '(' }
+        depth:=0;
+        while i<=n do
+          begin
+            case s[i] of
+              '(','[':
+                begin inc(depth); started:=true; cur:=cur+s[i]; inc(i); end;
+              ')':
+                begin
+                  if depth=0 then
+                    begin
+                      inc(i);
+                      if started then flusharg;
+                      result:=true;
+                      exit;
+                    end
+                  else
+                    begin dec(depth); cur:=cur+')'; inc(i); end;
+                end;
+              ']':
+                begin if depth>0 then dec(depth); cur:=cur+']'; inc(i); end;
+              ',':
+                begin
+                  if depth=0 then
+                    begin flusharg; started:=true; inc(i); end
+                  else
+                    begin cur:=cur+','; inc(i); end;
+                end;
+              '''':
+                begin
+                  started:=true; cur:=cur+''''; inc(i);
+                  while i<=n do
+                    begin
+                      if s[i]='''' then
+                        begin
+                          cur:=cur+''''; inc(i);
+                          if (i<=n) and (s[i]='''') then
+                            begin cur:=cur+''''; inc(i); end
+                          else
+                            break;
+                        end
+                      else
+                        begin cur:=cur+s[i]; inc(i); end;
+                    end;
+                end;
+              else
+                begin
+                  if not (s[i] in [' ',#9,#10,#13]) then started:=true;
+                  if s[i] in [#10,#13] then cur:=cur+' ' else cur:=cur+s[i];
+                  inc(i);
+                end;
+            end;
+          end;
+      end;
+
+    { Fully expand all macros in a string (C-style argument pre-expansion).
+      Function-like macro arguments are themselves pre-expanded (recursively), so
+      a nested same-name call such as SQUARE(SQUARE(2)) resolves before the outer
+      macro is substituted -- avoiding a false self-reference hit.  Bounded by
+      max_macro_nesting. }
+    function preexpand_macros(const s: ansistring; depth: longint): ansistring;
+      var
+        i, n, k : longint;
+        ident, res, subst : ansistring;
+        mac : tmacro;
+        margs : tmacroargarray;
+      begin
+        if depth>max_macro_nesting then
+          begin preexpand_macros:=s; exit; end;
+        res:=''; n:=length(s); i:=1;
+        while i<=n do
+          begin
+            { string literal: verbatim }
+            if s[i]='''' then
+              begin
+                res:=res+s[i]; inc(i);
+                while i<=n do
+                  begin
+                    res:=res+s[i];
+                    if s[i]='''' then
+                      begin
+                        inc(i);
+                        if (i<=n) and (s[i]='''') then
+                          begin res:=res+''''; inc(i); end
+                        else
+                          break;
+                      end
+                    else
+                      inc(i);
+                  end;
+                continue;
+              end;
+            if s[i] in ['a'..'z','A'..'Z','_'] then
+              begin
+                ident:='';
+                while (i<=n) and (s[i] in ['a'..'z','A'..'Z','0'..'9','_']) do
+                  begin ident:=ident+s[i]; inc(i); end;
+                mac:=tmacro(search_macro(upper(ident)));
+                if assigned(mac) and mac.defined and (not mac.is_compiler_var) and mac.is_c_macro then
+                  begin
+                    if mac.is_func_macro then
+                      begin
+                        k:=i;
+                        while (k<=n) and (s[k] in [' ',#9,#10,#13]) do inc(k);
+                        if (k<=n) and (s[k]='(') then
+                          begin
+                            i:=k;
+                            if split_args_from_string(s,i,margs) and
+                               ((mac.is_variadic and (length(margs)>=length(mac.macroparams))) or
+                                ((not mac.is_variadic) and (length(margs)=length(mac.macroparams)))) then
+                              begin
+                                for k:=0 to length(margs)-1 do
+                                  margs[k]:=preexpand_macros(margs[k],depth+1);
+                                subst:=expand_function_macro(mac,margs);
+                                res:=res+preexpand_macros(subst,depth+1);
+                              end
+                            else
+                              res:=res+ident;
+                          end
+                        else
+                          res:=res+ident; { name without '(' : leave }
+                      end
+                    else
+                      begin
+                        setlength(subst,mac.buflen);
+                        if mac.buflen>0 then
+                          move(mac.buftext[0],subst[1],mac.buflen);
+                        res:=res+preexpand_macros(subst,depth+1);
+                      end;
+                  end
+                else
+                  res:=res+ident;
+                continue;
+              end;
+            res:=res+s[i]; inc(i);
+          end;
+        preexpand_macros:=res;
       end;
 
 
@@ -6256,6 +6739,9 @@ type
         firstdigitread: boolean;
         had_newline,first_multiline : boolean;
         trimcount : word;
+        macroargs : tmacroargarray;
+        macroexpansion : ansistring;
+        macroargidx : longint;
        label
          exit_label;
       begin
@@ -6394,30 +6880,74 @@ type
               if (cs_support_macro in current_settings.moduleswitches) then
                begin
                  mac:=tmacro(search_macro(pattern));
-                 if assigned(mac) and (not mac.is_compiler_var) and mac.is_c_macro then
+                 if assigned(mac) and (not mac.is_compiler_var) and mac.is_c_macro and
+                    not macro_being_expanded(pattern) then
                   begin
                     if (yylexcount<max_macro_nesting) and (macro_nesting_depth<max_macro_nesting) then
                      begin
-                       mac.is_used:=true;
-                       inc(yylexcount);
-                       substitutemacro(pattern,pchar(mac.buftext),mac.buflen,
-                         mac.fileinfo.line,mac.fileinfo.fileindex,false);
-                       { handle empty macros }
-                       if c=#0 then
-                         begin
-                           reload;
-                           { avoid macro nesting error in case of
-                             a sequence of empty macros, see #38802 }
-                           dec(yylexcount);
-                           readtoken(false);
-                         end
+                       if mac.is_func_macro then
+                        begin
+                          { VibePascal function-like macro: expand ONLY when the
+                            name is followed by '(' (C rule); otherwise it is a
+                            plain identifier and we leave it untouched. }
+                          skipspace;
+                          if c='(' then
+                           begin
+                             if read_macro_call_args(macroargs) then
+                              begin
+                                if (mac.is_variadic and (length(macroargs)>=length(mac.macroparams))) or
+                                   ((not mac.is_variadic) and (length(macroargs)=length(mac.macroparams))) then
+                                 begin
+                                   { C-style pre-expansion of each argument }
+                                   for macroargidx:=0 to length(macroargs)-1 do
+                                     macroargs[macroargidx]:=preexpand_macros(macroargs[macroargidx],0);
+                                   macroexpansion:=expand_function_macro(mac,macroargs);
+                                   mac.is_used:=true;
+                                   inc(yylexcount);
+                                   substitutemacro(pattern,pchar(macroexpansion),length(macroexpansion),
+                                     mac.fileinfo.line,mac.fileinfo.fileindex,false);
+                                   if c=#0 then
+                                     begin
+                                       reload;
+                                       dec(yylexcount);
+                                       readtoken(false);
+                                     end
+                                   else
+                                     begin
+                                       readtoken(false);
+                                       dec(yylexcount);
+                                     end;
+                                   exit;
+                                 end
+                                else
+                                 Message1(parser_e_wrong_parameter_size,pattern);
+                              end;
+                           end;
+                          { no '(' or bad call: fall through, return the identifier }
+                        end
                        else
-                         begin
-                           readtoken(false);
-                           { that's all folks }
-                           dec(yylexcount);
-                         end;
-                       exit;
+                        begin
+                          mac.is_used:=true;
+                          inc(yylexcount);
+                          substitutemacro(pattern,pchar(mac.buftext),mac.buflen,
+                            mac.fileinfo.line,mac.fileinfo.fileindex,false);
+                          { handle empty macros }
+                          if c=#0 then
+                            begin
+                              reload;
+                              { avoid macro nesting error in case of
+                                a sequence of empty macros, see #38802 }
+                              dec(yylexcount);
+                              readtoken(false);
+                            end
+                          else
+                            begin
+                              readtoken(false);
+                              { that's all folks }
+                              dec(yylexcount);
+                            end;
+                          exit;
+                        end;
                      end
                     else
                      Message(scan_w_macro_too_deep);

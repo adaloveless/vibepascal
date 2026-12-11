@@ -492,6 +492,13 @@ interface
           is_compiler_var : boolean;
           { true if the macro is a C macro, i.e used := }
           is_c_macro : boolean;
+          { VibePascal function-like (C++-grade) macros: defined as NAME(a,b):=body.
+            macroparams holds the upper-cased formal names; is_variadic means the
+            last formal was '...' and __VA_ARGS__ captures the rest.  being_expanded
+            is the blue-paint guard set while this macro is on the expansion stack. }
+          is_func_macro : boolean;
+          is_variadic : boolean;
+          macroparams : array of string;
           {Whether the macro was used. NOTE: A use of a macro which was never defined}
           {e. g. an IFDEF which returns false, will not be registered as used,}
           {since there is no place to register its use. }
@@ -3284,16 +3291,27 @@ implementation
          defined:=false;
          is_used:=false;
          is_compiler_var:=false;
+         is_func_macro:=false;
+         is_variadic:=false;
+         macroparams:=nil;
          buftext:=nil;
          buflen:=0;
       end;
 
     constructor tmacro.ppuload(ppufile:tcompilerppufile);
+      var
+        i,n : longint;
       begin
          inherited ppuload(macrosym,ppufile);
          defined:=ppufile.getboolean;
          is_compiler_var:=ppufile.getboolean;
          is_used:=false;
+         is_func_macro:=ppufile.getboolean;
+         is_variadic:=ppufile.getboolean;
+         n:=ppufile.getlongint;
+         setlength(macroparams,n);
+         for i:=0 to n-1 do
+           macroparams[i]:=ppufile.getstring;
          allocate_buftext(ppufile.getlongint);
          if buflen>0 then
            ppufile.getdata(buftext)
@@ -3306,10 +3324,17 @@ implementation
       end;
 
     procedure tmacro.ppuwrite(ppufile:tcompilerppufile);
+      var
+        i : longint;
       begin
          inherited ppuwrite(ppufile);
          ppufile.putboolean(defined);
          ppufile.putboolean(is_compiler_var);
+         ppufile.putboolean(is_func_macro);
+         ppufile.putboolean(is_variadic);
+         ppufile.putlongint(length(macroparams));
+         for i:=0 to high(macroparams) do
+           ppufile.putstring(macroparams[i]);
          ppufile.putlongint(buflen);
          if buflen > 0 then
            ppufile.putdata(buftext);
@@ -3335,12 +3360,18 @@ implementation
     function tmacro.GetCopy:tmacro;
       var
         p : tmacro;
+        i : longint;
       begin
         p:=tmacro.create(realname);
         p.defined:=defined;
         p.is_used:=is_used;
         p.is_compiler_var:=is_compiler_var;
         p.is_c_macro:=is_c_macro;
+        p.is_func_macro:=is_func_macro;
+        p.is_variadic:=is_variadic;
+        setlength(p.macroparams,length(macroparams));
+        for i:=0 to high(macroparams) do
+          p.macroparams[i]:=macroparams[i];
         p.allocate_buftext(buflen);
         if buflen>0 then
           move(buftext[0],p.buftext[0],buflen);

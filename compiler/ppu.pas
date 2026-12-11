@@ -45,7 +45,7 @@ const
      * the unit flags listed below
      * the format of the header itself
     This number cannot become bigger than 255 (it's stored in a byte) }
-  CurrentPPUVersion = 208;
+  CurrentPPUVersion = 209; { VibePascal: tmacro gained function-like-macro fields }
   { for any other changes to the ppu format, increase this version number
     (it's a cardinal) }
   CurrentPPULongVersion = 30;
