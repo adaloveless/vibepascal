@@ -323,6 +323,8 @@ Procedure fpc_AnsiStr_ZeroBased_RangeCheck(p : Pointer; index : SizeInt); compil
 
 Procedure fpc_AnsiStr_SetLength (Var S : RawByteString; l : SizeInt;cp : TSystemCodePage); compilerproc;
 Function  fpc_ansistr_Copy (Const S : RawByteString; Index,Size : SizeInt): RawByteString;compilerproc:fpc_in_copy_x;
+{ VibePascal: runtime reconstruction for the compile-time Obfuscate() intrinsic. }
+Function  fpc_ansistr_deobfuscate (Data : PAnsiChar; Len : SizeInt; Seed0,Seed1 : QWord): RawByteString;compilerproc;
 Procedure fpc_ansistr_insert (const Source : RawByteString; var S : RawByteString; Index : SizeInt); compilerproc:fpc_in_insert_x_y_z; rtlproc;
 Procedure fpc_ansistr_delete (var S : RawByteString; Index,Size: SizeInt); compilerproc:fpc_in_delete_x_y_z; rtlproc;
 {$ifdef EXTRAANSISHORT}

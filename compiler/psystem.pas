@@ -119,6 +119,7 @@ implementation
         systemunit.insertsym(csyssym.create('AtomicDecrement',in_atomic_dec));
         systemunit.insertsym(csyssym.create('AtomicExchange',in_atomic_xchg));
         systemunit.insertsym(csyssym.create('AtomicCmpExchange',in_atomic_cmp_xchg));
+        systemunit.insertsym(csyssym.create('Obfuscate',in_obfuscate_x));
         systemunit.insertsym(cconstsym.create_ord('False',constord,0,pasbool1type));
         systemunit.insertsym(cconstsym.create_ord('True',constord,1,pasbool1type));
       end;

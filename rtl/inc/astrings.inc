@@ -830,6 +830,59 @@ end;
 {$endif FPC_HAS_ANSISTR_COPY}
 
 
+{ ---------------------------------------------------------------------------
+  VibePascal compile-time string obfuscation -- runtime side.
+
+  The Obfuscate('literal') compiler intrinsic (see compiler/ninl.pas,
+  first_obfuscate) stores only scrambled bytes in the binary and emits a call to
+  fpc_ansistr_deobfuscate to rebuild the string at run time.  The scramble
+  keystream and the anchor-mask fold below MUST stay byte-for-byte identical to
+  the compiler's copy; tests/test/tobfusc.pp pins a vector against drift.
+
+  This defeats `strings`/grep and casual static inspection.  It is obfuscation,
+  NOT encryption: the decode routine and key derivation are both in the binary,
+  so a determined reverse engineer can recover the text by running the program.
+  Never store a true secret this way.
+  --------------------------------------------------------------------------- }
+
+const
+  { Image anchor: a fixed byte blob the runtime reads to derive the seed mask.
+    MUST match ObfAnchor in compiler/ninl.pas.  Patching these bytes changes the
+    recovered seed, so tampering yields garbage (a light tamper check). }
+  FPC_OBFUSCATE_ANCHOR : array[0..31] of Byte = (
+    $7c,$3f,$a5,$11,$92,$e8,$4d,$6b, $1a,$f0,$5e,$c7,$83,$29,$9d,$44,
+    $b6,$02,$ee,$71,$38,$ca,$5f,$17, $e3,$8b,$4c,$d0,$6a,$95,$21,$fb);
+
+Function fpc_ansistr_deobfuscate(Data : PAnsiChar; Len : SizeInt; Seed0,Seed1 : QWord): RawByteString;compilerproc;
+var
+  i : SizeInt;
+  k, m0, m1 : QWord;
+begin
+  Result:='';
+  if Len<=0 then
+    exit;
+  { recover the seed by removing the anchor mask (fold must match ninl.pas) }
+  m0:=QWord($CBF29CE484222325);
+  m1:=QWord($100000001B3);
+  for i:=Low(FPC_OBFUSCATE_ANCHOR) to High(FPC_OBFUSCATE_ANCHOR) do
+    begin
+      m0:=QWord((m0 xor FPC_OBFUSCATE_ANCHOR[i])*QWord($100000001B3));
+      m1:=QWord((m1 xor FPC_OBFUSCATE_ANCHOR[i])*QWord($9E3779B97F4A7C15));
+    end;
+  Seed0:=Seed0 xor m0;
+  Seed1:=Seed1 xor m1;
+  SetLength(Result,Len);
+  for i:=0 to Len-1 do
+    begin
+      k:=Seed0 xor (QWord(i)*QWord($9E3779B97F4A7C15)) xor Seed1;
+      k:=QWord((k xor (k shr 30))*QWord($BF58476D1CE4E5B9));
+      k:=QWord((k xor (k shr 27))*QWord($94D049BB133111EB));
+      k:=k xor (k shr 31);
+      PByte(Pointer(Result))[i]:=Byte(Data[i]) xor Byte(k);
+    end;
+end;
+
+
 {$ifndef FPC_HAS_POS_SHORTSTR_ANSISTR}
 {$define FPC_HAS_POS_SHORTSTR_ANSISTR}
 Function Pos(Const Substr : ShortString; Const Source : RawByteString; Offset : Sizeint = 1) : SizeInt;

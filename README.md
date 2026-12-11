@@ -27,6 +27,41 @@ Some notable features:
 
 This README documents the upstream FPC Unleashed feature set we inherit. Vibe Pascal extends this with defensive PPU loader hardening, inline-variable type inference for anonymous procedures, recursive-inline expansion depth caps, and Win64 dist tarballs with `fpcres` + utilities pre-built.
 
+### Compile-time string obfuscation — `Obfuscate()`
+
+`Obfuscate(const s)` is a Vibe Pascal compiler intrinsic that scrambles a
+**constant string literal at compile time** so the plaintext never reaches the
+object file, and reconstructs it at run time:
+
+```pascal
+uses SysUtils;
+begin
+  WriteLn(Obfuscate('https://api.internal.example/v1/ingest'));  // returns AnsiString
+end.
+```
+
+The literal is stored only as scrambled bytes (not as a string type), so a
+`strings`/grep scan of the binary turns up nothing. Each call site gets its own
+per-position seed, so the same literal scrambles differently at different sites.
+The stored seed is XOR-masked with a value folded from an in-binary anchor
+(`FPC_OBFUSCATE_ANCHOR`), so no clean key sits next to the ciphertext and patching
+the anchor makes decoding produce garbage (a light tamper check). The argument
+must be a constant 8-bit string literal (constant folding such as `'a'+'b'` is
+fine); a non-constant argument is a compile-time error.
+
+> **Security scope — read this.** `Obfuscate` is **obfuscation, not encryption.**
+> It defeats `strings`, grep, and casual static/binary inspection. It does **not**
+> defeat a determined reverse engineer: the decode routine and the key derivation
+> are both in the binary, so anyone who runs the program (or dumps its memory, or
+> uses a tool like FLARE FLOSS) can recover the text. **Never store a true secret**
+> — a password, private key, or token — this way. Use it to raise the bar against
+> casual inspection of your own shipped code, not as a secrecy guarantee.
+
+Implemented in `compiler/ninl.pas` (`first_obfuscate`) + `rtl/inc/astrings.inc`
+(`fpc_ansistr_deobfuscate`); the Lazarus IDE we maintain recognizes the intrinsic
+via CodeTools. A general C++-style function-like macro engine is planned as a
+follow-up.
+
 ---
 
 ## Upstream FPC Unleashed README follows

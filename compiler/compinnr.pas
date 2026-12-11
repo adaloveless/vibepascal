@@ -201,7 +201,13 @@ type
      in_atomic_inc       = 1100,
      in_atomic_dec       = 1101,
      in_atomic_xchg      = 1102,
-     in_atomic_cmp_xchg  = 1103
+     in_atomic_cmp_xchg  = 1103,
+
+     { VibePascal: compile-time string obfuscation intrinsic.
+       Obfuscate(const s) scrambles a constant string literal at compile time so
+       the plaintext never reaches the binary, and lowers to a call that
+       reconstructs it at runtime. See ninl.pas (first_obfuscate / simplify). }
+     in_obfuscate_x      = 1104
 
 {$if defined(X86)}
      ,
