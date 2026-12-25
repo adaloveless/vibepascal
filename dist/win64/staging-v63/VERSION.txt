@@ -1,0 +1,8 @@
+VibePascal v63, Win64: compiler, RTL and packages of one build
+Source commit: 8a0bc01acd19f77781975f2faaf3454de44fbaf6 (origin/main, 2026-12-11)
+Built: 2026-12-23 on Windows 11 x86_64 with GNU make: make -C compiler cycle RELEASE=1 from v62 (stage 2 = stage 3 byte for
+       byte, and the two whole-program-optimised stages after them), then rtl_all, packages_all, utils_all with it
+ppcx64.exe md5 96492db51b0066ac6103c0ed993bfd6b
+ppcx64.exe sha256 6f0ad7d3fbd957a200e5ad1522403f7940217dd38a8f86b9ba66bbed8f26bc41
+Units: 1803 PPUs, 3760 files, the same names as the v52 set. PPU FORMAT 209 (v62: 208): compiler and units go in together;
+       Lazarus' packages have to be compiled again.

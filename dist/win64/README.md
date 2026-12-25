@@ -1,22 +1,14 @@
 # VibePascal Win64 distribution
 
-## Latest: v52 (2026-07-16)
+## Latest: v63 (2026-12-23)
 
-Install or update VibePascal through `C:\Lazarus\auto-update.bat`.
-The v52 release is a matched pair:
+Install or update VibePascal through `C:\Lazarus\auto-update.bat`. v63 is a matched pair:
 
-- `vibepascal-v52-34660520-win64-bin.tar.gz`
-- `vibepascal-v52-win64-units.tar.gz`
+- `vibepascal-v63-8a0bc01acd-win64-bin.tar.gz`
+- `vibepascal-v63-win64-units.tar.gz`
 
-The compiler fixes qualified `System.PChar`, `System.PPChar`, and
-`System.PPPChar` in DelphiUnicode mode. The freshly rebuilt unit archive
-contains 1,803 PPUs, including MySQL connector support for retaining bare
-NULL result columns and length-preserving text with embedded NUL bytes.
-
-Do not install the compiler archive alone. The connector PPUs and their RTL
-dependencies are one coherent build, and mixing them with the old v33 units
-causes PPU checksum failures. `LATEST.txt` contains the release hashes and is
-the authoritative updater pointer.
+Never install one without the other: the PPU format is 209, and older units are refused. `LATEST.txt` holds the hashes and is the
+authoritative updater pointer; `dist/RELEASE-v63.txt` says what changed.
 
 The sections below are retained as historical release notes.
 

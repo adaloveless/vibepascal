@@ -4,18 +4,18 @@
 # -- or just always fetch vibepascal-latest-win64-bin.tar.gz (byte copy of the
 # versioned tarball below) and read VERSION.txt inside it.
 
-version: v62
-source_commit: ade0c47fc4
-dist_commit: (the commit that introduced this v62 pointer -- git log -1 -- dist/win64/LATEST.txt; the pointer and the bytes it names land together)
-versioned_tarball: vibepascal-v62-ade0c47fc4-win64-bin.tar.gz
+version: v63
+source_commit: 8a0bc01acd
+dist_commit: (the commit that introduced this v63 pointer -- git log -1 -- dist/win64/LATEST.txt; the pointer and the bytes it names land together)
+versioned_tarball: vibepascal-v63-8a0bc01acd-win64-bin.tar.gz
 latest_tarball: vibepascal-latest-win64-bin.tar.gz
-units_tarball: vibepascal-v52-win64-units.tar.gz
-tarball_md5: e08d8e9b7dd0d0d5f10304f437560388
-tarball_sha256: da3084ea3d3bc71422a2bc449f8da7feb2b4cd4eb7603a94cf640dadfea28042
-units_tarball_md5: cc8d2e1f4456a363fd40c07a487a281c
-units_tarball_sha256: 6e33f24ad06f35cf41a5032689a316ba1e7254f948250451044940a0a6c9bb97
-ppcx64_exe_md5: 6fd9ad77ac1bd1b0b8edbb717add48df
-ppcx64_exe_sha256: 1417ffb09d6a8100d71a0cb2ce5ba6c91299132c2d51c4e69d14786cf203030e
-date: 2026-09-22
-cut_date: 2026-09-22
-notes: v62 fixes the compiler crash Lars hit in every incremental Lazarus IDE build since v59: when a unit that other units had already been compiled against turned out to need recompiling (its implementation uses a unit whose checksum changed -- a uses-cycle through an implementation section defers that check), the compiler "reloaded" those source-compiled units, which only re-resolves deref tables; a source unit has none for its implementation side, so it kept pointers into the freed symtable and crashed in tderef.build under writeppu (EAccessViolation, exit 217). Fix ade0c47fc4 (compiler/fmodule.pas +32): such a dependent is recompiled from source instead, exactly as the checksum-mismatch path already did; units loaded from a .ppu keep the reload. The same defect is in upstream FPC main. Compiler-binary-only refresh on the v61 tarball tree: no PPU format, RTL or package change, so UNITS ARE STILL THE v52 SET and auto-update.bat can take the ~3.5 MB bin tarball alone; every bin/ member but ppcx64.exe is byte-identical to v61/v60/v59. ppcx64.exe is 5055488 bytes here, which is NOT the 5054976 the v59, v60 and v61 exes all shared -- the size moved for the first time in four releases, which is exactly why the rule is to verify by md5 and never by size. date: is the compiler's own -iD stamp. VERIFIED with the x86_64-linux compiler from the same source on the two-step Lazarus rig (v59 and v61 die, this source links the IDE) and dist/ppu-reload-check.sh (v59/v61 FAIL, v62 PASS); this exe passed dist/win64-runtime-proof.sh under wine64. HONEST LIMIT: wine is NOT Windows; v59 ran on native Windows (2026-09-17), v60/v61/v62 have not. Full record: dist/RELEASE-v62.txt and dist/win64/staging-v62/VERSION.txt.
+units_tarball: vibepascal-v63-win64-units.tar.gz
+tarball_md5: 2de3ab004e2ef0fae81aeaceb6878ee6
+tarball_sha256: 8833332314e27642eed7dc2ec4e9877e8cf5e2460c7c362e5262b1c232647e1b
+units_tarball_md5: 94c58800cc9559741d7a1d8196ffc0e5
+units_tarball_sha256: d920abd11234c64b94f2dd1c1dbc81feb75a6dbff5413508619228abbc25cf7e
+ppcx64_exe_md5: 96492db51b0066ac6103c0ed993bfd6b
+ppcx64_exe_sha256: 6f0ad7d3fbd957a200e5ad1522403f7940217dd38a8f86b9ba66bbed8f26bc41
+date: 2026-12-23
+cut_date: 2026-12-23
+notes: v63 is a whole build, compiler AND units (PPU format 209: neither goes in alone; Lazarus' packages and the IDE are compiled again). Joining a dynamic array with a constructor and a call's result, signed compares of an inline byte mask, and early-emptied captured variables are fixed; linking is many times faster; Obfuscate() and function-like macros are new. Built and checked on native Windows 11. Full record: dist/RELEASE-v63.txt
