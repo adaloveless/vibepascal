@@ -171,8 +171,12 @@ if [ ! -f "$V55BIN" ]; then
   echo "  SKIP pre-v56 real-inference control -- $V55BIN is gone"
 else
   mkdir -p "$W/v55"; tar xzf "$V55BIN" -C "$W/v55" bin/ppcx64.exe
+  # v55 reads PPU format 208 only, and the units under test are 209 since v63:
+  # give the control the last 208 set, or it dies on "Can't find unit system"
+  # (which under set -e also ended this whole script here, without a verdict).
+  tar xzf "$VP/dist/win64/vibepascal-v52-win64-units.tar.gz" -C "$W/v55"
   cp "$VP/tests/test/tinlinevarrealinfer1.pp" "$W/v55/"
-  ( cd "$W/v55" && $WINE bin/ppcx64.exe -Munleashed -Fu"$W/vp/units/x86_64-win64" \
+  ( cd "$W/v55" && $WINE bin/ppcx64.exe -Munleashed -Fu"$W/v55/units/x86_64-win64" \
         -oreal-ctl.exe tinlinevarrealinfer1.pp ) >"$W/v55/compile.log" 2>&1
   $WINE "$W/v55/real-ctl.exe" >/dev/null 2>&1 && vrc=0 || vrc=$?
   ck "pre-v56 control FAILS the real-inference matrix" "$vrc" "1"

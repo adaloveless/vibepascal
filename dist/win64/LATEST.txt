@@ -4,18 +4,18 @@
 # -- or just always fetch vibepascal-latest-win64-bin.tar.gz (byte copy of the
 # versioned tarball below) and read VERSION.txt inside it.
 
-version: v63
-source_commit: 8a0bc01acd
-dist_commit: (the commit that introduced this v63 pointer -- git log -1 -- dist/win64/LATEST.txt; the pointer and the bytes it names land together)
-versioned_tarball: vibepascal-v63-8a0bc01acd-win64-bin.tar.gz
+version: v64
+source_commit: c48d4eaa24
+dist_commit: (the commit that introduced this v64 pointer -- git log -1 -- dist/win64/LATEST.txt; the pointer and the bytes it names land together)
+versioned_tarball: vibepascal-v64-c48d4eaa24-win64-bin.tar.gz
 latest_tarball: vibepascal-latest-win64-bin.tar.gz
-units_tarball: vibepascal-v63-win64-units.tar.gz
-tarball_md5: 2de3ab004e2ef0fae81aeaceb6878ee6
-tarball_sha256: 8833332314e27642eed7dc2ec4e9877e8cf5e2460c7c362e5262b1c232647e1b
-units_tarball_md5: 94c58800cc9559741d7a1d8196ffc0e5
-units_tarball_sha256: d920abd11234c64b94f2dd1c1dbc81feb75a6dbff5413508619228abbc25cf7e
-ppcx64_exe_md5: 96492db51b0066ac6103c0ed993bfd6b
-ppcx64_exe_sha256: 6f0ad7d3fbd957a200e5ad1522403f7940217dd38a8f86b9ba66bbed8f26bc41
-date: 2026-12-23
-cut_date: 2026-12-23
-notes: v63 is a whole build, compiler AND units (PPU format 209: neither goes in alone; Lazarus' packages and the IDE are compiled again). Joining a dynamic array with a constructor and a call's result, signed compares of an inline byte mask, and early-emptied captured variables are fixed; linking is many times faster; Obfuscate() and function-like macros are new. Built and checked on native Windows 11. Full record: dist/RELEASE-v63.txt
+units_tarball: vibepascal-v64-win64-units.tar.gz
+tarball_md5: ae2b85e6127133d8ec5780aa77c97936
+tarball_sha256: 2643bbdd93d0f55ad438d27cb7a1bfba38d6d7aed99f2063a5cc1e2762b49a39
+units_tarball_md5: e8bf33d69c312bb9c7d5f546d1425a9d
+units_tarball_sha256: 22121c770e5b98206acf358a5f40ba19c24dc042dc354a393254675e63c5e8d3
+ppcx64_exe_md5: 85ea2783c0b0a393ed589a9c13c374cd
+ppcx64_exe_sha256: 744af5335981fda0b4c87ffdd60073a33adc63797b7f969038423e0be7ea9cbd
+date: 2026-12-26
+cut_date: 2026-12-26
+notes: v64 adds -j<n>, which compiles the units of a program with several processes at the same time, and fixes -Fa with a unit that is not compiled yet. Compiler AND units of one build, PPU format 209 as v63. Cross-compiled on Linux; checked under Wine, not on native Windows. Full record: dist/RELEASE-v64.txt

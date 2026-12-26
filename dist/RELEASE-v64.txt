@@ -1,0 +1,23 @@
+VibePascal v64, Win64 and Linux x86_64: compiler, RTL and packages of one build
+Source commit: c48d4eaa24a2d6b9f7e1d8087373cf9dd951db0c (origin/main, 2026-12-26)
+Built: 2026-12-26 on x86_64-linux (lazdev): make -C compiler cycle RELEASE=1 (stage 2 = stage 3 byte for byte), then the Win64 compiler,
+       RTL, packages and utils cross-compiled with it. The other programs in bin/ are those of v63 (their sources did not change)
+Win64: ppcx64.exe md5 85ea2783c0b0a393ed589a9c13c374cd, 1804 PPUs, 3762 files
+Linux: ppcx64 md5 b37bec2e376ffe5030c42baf954076f9, 1686 PPUs, 3574 files
+PPU FORMAT 209, as v63 (v62: 208)
+
+WHAT IS NEW SINCE v63 (2 commits of main, compiler only; no RTL or package source changed)
+  - -j<n>: the units of a program are compiled by several processes at the same time (56aea20a). -j = one per CPU, at most 8.
+    TrickSocial for Win64 (537 units) on 8 cores: 55 s -> 22 s with -j8. Off unless given. README.md, "Multi-core compiling"
+  - -Fa<unit> with a unit that is not compiled yet no longer ends in internal error 2026032615 (c48d4eaa)
+
+UNITS. The RTL and package sources are those of v63. Win64: the names of v63 plus cparallel; whtml is now the one of fcl-base, which
+dbwhtml needs (v63 had the text IDE's unit of the same name there). Linux: the first unit set since v59, and the first of format 209.
+
+CHECKED (on lazdev, Linux; Windows programs under Wine)
+  - the compiler compiles itself to a fixpoint; one built with -j8 writes the same files as one built with one process (498 of 498)
+  - 581 programs of tests/test give the same result with and without -j
+  - every unit of both sets loads (dist: 1804 Win64, 1686 Linux; the few that every program uses already cannot be named again)
+  - dist/win64-runtime-proof.sh: all stages pass (two controls skipped: their old compilers are not on this machine any more)
+  - TrickSocial for Win64 compiles and links with this compiler and these units, -j8, 24 s; the program was not run
+NOT CHECKED: native Windows (v63 was), the Lazarus IDE build, macOS. No darwin, arm or i386 archives of v64; they build from source.
