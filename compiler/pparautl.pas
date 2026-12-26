@@ -1112,6 +1112,8 @@ implementation
                      with the new data from the implementation }
                    fwpd.forwarddef:=currpd.forwarddef;
                    fwpd.hasforward:=true;
+                   if (po_inline in currpd.procoptions) and not(po_inline in fwpd.procoptions) then
+                     fwpd.late_inline:=true;
                    fwpd.procoptions:=fwpd.procoptions+currpd.procoptions;
 
                    { marked as local but exported from unit? }

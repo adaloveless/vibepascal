@@ -26,7 +26,7 @@ unit globstat;
 
 interface
 
-uses
+uses cclasses,symtable,
   globtype,globals,
   aasmdata,
   dbgbase,
@@ -70,6 +70,13 @@ type
     old_asmdata : tasmdata;
     old_debuginfo : tdebuginfo;
     old_scanner : tscannerfile;
+  { counters and other things that belong to a module }
+    old_systemunit : tglobalsymtable;
+    old_dupnr,
+    old_blocksymtable_uid : longint;
+    old_current_exceptblock,
+    old_exceptblockcounter : integer;
+    old_namespacelist : tcmdstrlist;
     old_parser_file : string;
     constructor create(for_module_switch: boolean);
     destructor destroy; override;
@@ -88,6 +95,7 @@ procedure restore_global_state(state:tglobalstate);
 implementation
 
 uses
+      cthrpool,
   switches, verbose, pbase,comphook;
 
 var
@@ -102,9 +110,11 @@ var
     i : integer;
 
   begin
+    thr_lazy_enter;
     for I:=0 to statecount-1 do
       if (states[i].old_scanner=scanner) then
         states[i].clearscanner;
+    thr_lazy_leave;
   end;
 
   procedure addstate(astate : tglobalstate);
@@ -113,11 +123,13 @@ var
     l : integer;
 
   begin
+    thr_lazy_enter;
     l:=length(states);
     if l=statecount then
       setlength(states,l+10);
     states[statecount]:=astate;
     inc(statecount);
+    thr_lazy_leave;
   end;
 
   procedure removestate(astate : tglobalstate);
@@ -126,15 +138,18 @@ var
     l : integer;
 
   begin
+    thr_lazy_enter;
     l:=statecount-1;
     While (l>=0) and (states[l]<>astate) do
       dec(l);
-    if l<0 then
-      exit;
-    if l<>statecount-1 then
-      states[l]:=states[statecount-1];
-    states[statecount-1]:=Nil;
-    Dec(Statecount);
+    if l>=0 then
+      begin
+        if l<>statecount-1 then
+          states[l]:=states[statecount-1];
+        states[statecount-1]:=Nil;
+        Dec(Statecount);
+      end;
+    thr_lazy_leave;
   end;
 
   procedure save_global_state(state:tglobalstate);
@@ -204,6 +219,12 @@ var
       old_debuginfo:=current_debuginfo;
       old_parser_file:=parser_current_file;
       old_scanner:=current_scanner;
+      old_systemunit:=systemunit;
+      old_dupnr:=dupnr;
+      old_blocksymtable_uid:=blocksymtable_uid;
+      old_current_exceptblock:=current_exceptblock;
+      old_exceptblockcounter:=exceptblockcounter;
+      old_namespacelist:=current_namespacelist;
     end;
 
   procedure tglobalstate.save_symtable_stack(stack: TSymtablestack; kind: TSymTableStackKind);
@@ -287,6 +308,16 @@ var
       // These can be different
       current_asmdata:=old_asmdata;
       current_debuginfo:=old_debuginfo;
+      if assigned(old_systemunit) then
+        systemunit:=old_systemunit;
+      dupnr:=old_dupnr;
+      blocksymtable_uid:=old_blocksymtable_uid;
+      if thr_active then
+        begin
+          current_exceptblock:=old_current_exceptblock;
+          exceptblockcounter:=old_exceptblockcounter;
+          current_namespacelist:=old_namespacelist;
+        end;
     end;
 
   procedure tglobalstate.reload_symtable_stack(stack: TSymtablestack; kind: TSymTableStackKind);

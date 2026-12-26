@@ -716,9 +716,10 @@ unit hlcgobj;
        end;
      thlcgobjclass = class of thlcgobj;
 
-    var
        {# Main high level code generator class }
+     threadvar
        hlcg : thlcgobj;
+     var
        { class type of high level code generator class (also valid when hlcg is
          nil, in order to be able to call its virtual class methods) }
        chlcgobj: thlcgobjclass;

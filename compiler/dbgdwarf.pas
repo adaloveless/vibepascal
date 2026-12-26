@@ -268,6 +268,7 @@ interface
 implementation
 
     uses
+      cthrpool,cthrwait,
       sysutils,cutils,cfileutl,constexp,
       version,globals,verbose,systems,
       cpubase,cpuinfo,paramgr,
@@ -653,6 +654,39 @@ implementation
       end;
 
 
+    { with several threads: is def part of another unit that is not from a .ppu? What
+      has been written of it depends on the timing, so that is not used }
+    function is_compiled_now(def:tdef):boolean;
+      var
+        m : tmodule;
+      begin
+        if not thr_active or thr_own_def(def) then
+          exit(false);
+        m:=find_module_from_symtable(def.owner);
+        result:=m.sources_avail and not m.fromppu;
+      end;
+
+
+    { is it certain that such a unit writes the debug info of def? True for all types
+      that are declared in the interface, see write_symtable_syms }
+    function will_be_written(def:tdef):boolean;
+      var
+        m : tmodule;
+      begin
+        result:=false;
+        if not is_compiled_now(def) or not assigned(def.typesym) then
+          exit;
+        m:=find_module_from_symtable(def.owner);
+        result:=m.thr_debuginfo and
+          (def.owner=m.globalsymtable) and
+          (def.typesym.owner=m.globalsymtable) and
+          (ttypesym(def.typesym).typedef=def) and
+          (def.typesym.visibility<>vis_hidden) and
+          not(sp_generic_dummy in def.typesym.symoptions) and
+          not(df_generic in def.defoptions);
+      end;
+
+
     function TDebugInfoDwarf.get_def_dwarf_labs(def:tdef): PDwarfHashSetItem;
       var
         needstructdeflab: boolean;
@@ -672,7 +706,8 @@ implementation
             needstructdeflab:=is_implicit_pointer_object_type(def);
             if not(tf_dwarf_only_local_labels in target_info.flags) then
               begin
-                if (ds_dwarf_dbg_info_written in def.defstates) then
+                if ((ds_dwarf_dbg_info_written in def.defstates) and not is_compiled_now(def)) or
+                   will_be_written(def) then
                   begin
                     if not assigned(def.typesym) then
                       internalerror(200610011);
@@ -2484,6 +2519,7 @@ implementation
 
     procedure TDebugInfoDwarf.appendsym_var_with_name_type_offset(list:TAsmList; sym:tabstractnormalvarsym; const name: string; def: tdef; offset: pint; const flags: tdwarfvarsymflags);
       var
+        varloc : TCGLoc;
         templist : TAsmList;
         blocksize,size_of_int : longint;
         tag : tdwarf_tag;
@@ -2505,13 +2541,25 @@ implementation
         if vo_is_external in sym.varoptions then
           exit;
 
+        varloc:=sym.localloc.loc;
+        { the location of a parameter of another unit is only known while that
+          unit is being compiled, and means nothing here }
+        if thr_active and
+           (sym.typ in [localvarsym,paravarsym]) and
+           not sym.owner.iscurrentunit then
+          begin
+            if sym.typ=localvarsym then
+              exit;
+            varloc:=LOC_INVALID;
+          end;
+
         { There is no space allocated for not referenced locals }
         if (sym.owner.symtabletype in [localsymtable,blocksymtable]) and (sym.refs=0) then
           exit;
 
         templist:=TAsmList.create;
 
-        case sym.localloc.loc of
+        case varloc of
           LOC_REGISTER,
           LOC_CREGISTER,
           LOC_MMREGISTER,
@@ -2522,12 +2570,12 @@ implementation
               { dwarf_reg_no_error might return -1
                 in case the register variable has been optimized out }
               dreg:=dwarf_reg_no_error(sym.localloc.register);
-              has_high_reg:=(sym.localloc.loc in [LOC_REGISTER,LOC_CREGISTER]) and (sym.localloc.registerhi<>NR_NO);
+              has_high_reg:=(varloc in [LOC_REGISTER,LOC_CREGISTER]) and (sym.localloc.registerhi<>NR_NO);
               if has_high_reg then
                 dreghigh:=dwarf_reg_no_error(sym.localloc.registerhi);
               if dreghigh=-1 then
                 has_high_reg:=false;
-              if (sym.localloc.loc in [LOC_REGISTER,LOC_CREGISTER]) and
+              if (varloc in [LOC_REGISTER,LOC_CREGISTER]) and
                  (sym.typ=paravarsym) and
                   paramanager.push_addr_param(sym.varspez,sym.vardef,tprocdef(sym.owner.defowner).proccalloption) and
                   not(vo_has_local_copy in sym.varoptions) and
@@ -2638,7 +2686,7 @@ implementation
                       implemented in the current module. Can't add a general check
                       for LOC_INVALID above, because staticvarsyms may also have it.
                     }
-                    if sym.localloc.loc<> LOC_INVALID then
+                    if varloc<> LOC_INVALID then
                       begin
                         if is_fbreg(sym.localloc.reference.base) then
                           begin
@@ -2713,7 +2761,7 @@ implementation
           the parasymtable can con also contain e.g. absolutevarsyms
           -> check symtabletype}
         if (sym.owner.symtabletype=parasymtable) and
-           (sym.localloc.loc=LOC_INVALID) then
+           (varloc=LOC_INVALID) then
           begin
             if (sym.owner.symtabletype<>parasymtable) then
               internalerror(2009101001);
@@ -2725,7 +2773,7 @@ implementation
               }
               ])
           end
-        else if not(sym.localloc.loc in [LOC_REGISTER,LOC_CREGISTER,LOC_MMREGISTER,
+        else if not(varloc in [LOC_REGISTER,LOC_CREGISTER,LOC_MMREGISTER,
                                  LOC_CMMREGISTER,LOC_FPUREGISTER,LOC_CFPUREGISTER]) and
            ((sym.owner.symtabletype = globalsymtable) or
             (sp_static in sym.symoptions) or
@@ -3607,6 +3655,7 @@ implementation
             if assigned(def) then
               def.dbg_state:=dbg_state_unused;
           end;
+        FreeAndNil(current_module.thr_dbgsyms);
         dwarflabels.free;
         dwarflabels:=nil;
 

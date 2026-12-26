@@ -196,6 +196,7 @@ unit paramgr;
 implementation
 
     uses
+       cthrwait,
        systems,
        globals,
        cgobj,tgobj,
@@ -861,7 +862,7 @@ implementation
         pd:=tprocdef(parasym.Owner.defowner);
         result:=(pd.proctypeoption<>potype_exceptfilter) and
           not parasym.is_used and
-          pd.is_implemented;
+          thr_is_implemented(pd);
       end;
 
 initialization

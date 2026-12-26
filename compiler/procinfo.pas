@@ -223,6 +223,7 @@ unit procinfo;
     var
        cprocinfo : tcprocinfo;
        { information about the current sub routine being parsed (@var(pprocinfo))}
+     threadvar
        current_procinfo : tprocinfo;
 
 implementation

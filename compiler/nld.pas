@@ -201,6 +201,7 @@ interface
        crttinode : trttinodeclass = trttinode;
 
        { Current assignment node }
+     threadvar
        aktassignmentnode : tassignmentnode;
 
        { Create a node tree to load a variable if symbol is assigned, otherwise an error node.

@@ -39,6 +39,7 @@ uses fmodule;
 implementation
 
     uses
+      cthrpool,
        SysUtils,
        globtype,systems,tokens,
        cutils,cfileutl,cclasses,comphook,
@@ -1061,7 +1062,8 @@ implementation
 
     procedure copy_macro(p:TObject; arg:pointer);
       begin
-        TModule(arg).globalmacrosymtable.insertsym(tmacro(p).getcopy);
+        if not tmacro(p).is_unit_copy then
+          TModule(arg).globalmacrosymtable.insertsym(tmacro(p).getcopy);
       end;
 
     function try_consume_hintdirective(var moduleopt:tmoduleoptions; var deprecatedmsg:pshortstring):boolean;
@@ -1202,6 +1204,9 @@ type
             if curr.in_interface then
               internalerror(200212285);
 
+            { this thread may have compiled another unit before }
+            if thr_active then
+              last_endtoken_filepos:=current_tokenpos;
             { Compile the unit }
             init_procinfo:=create_main_proc(make_mangledname('',curr.localsymtable,'init$'),potype_unitinit,curr.localsymtable);
             init_procinfo.procdef.aliasnames.concat(make_mangledname('INIT$',curr.localsymtable,''));
@@ -1218,6 +1223,11 @@ type
                 finalize_procinfo.parse_body;
               end
           end;
+
+        { others can use the inline routines and generics now }
+        thr_lock;
+        curr.thr_parsed:=true;
+        thr_notify;
 
         { remove all units that we are waiting for that are already waiting for
           us => breaking up cycles }
@@ -1236,10 +1246,11 @@ type
         finishstate^.finalize_procinfo:=finalize_procinfo;
         curr.finishstate:=finishstate;
 
-        if result then
-          result:=finish_compile_unit(curr)
-        else
+        if not result then
           curr.state:=ms_compiling_waitfinish;
+        thr_unlock;
+        if result then
+          result:=finish_compile_unit(curr);
       end;
 
     function parse_unit_interface_declarations(curr : tmodule) : boolean;
@@ -1319,6 +1330,7 @@ type
             curr.parallel_symcount:=curr.symlist.count;
           end;
         curr.in_interface:=false;
+        curr.thr_debuginfo:=cs_debuginfo in current_settings.moduleswitches;
         curr.interface_compiled:=true;
 
         { Parse the implementation section }
@@ -1362,6 +1374,10 @@ type
 
         if (Errorcount=0) and tppumodule(curr).dependent_module_crc_mismatch then
           { a dependent module needs recompile }
+          curr.state:=ms_compiling_waitimpl;
+
+        { another thread compiles the implementation }
+        if thr_active and (Errorcount=0) and not (curr.state in [ms_compiled,ms_processed]) then
           curr.state:=ms_compiling_waitimpl;
 
         { Can we continue compiling ? }
@@ -1759,7 +1775,9 @@ type
          MaybeGenerateObjectiveCImageInfo(module.globalsymtable,module.localsymtable);
 
          { do we need to add the variants unit? }
+         thr_lock;
          maybeloadvariantsunit(module);
+         thr_unlock;
 
          { generate rtti/init tables }
          write_persistent_type_info(module.globalsymtable,true);
@@ -1805,6 +1823,18 @@ type
              create_objectfile(module);
            end;
 
+        { not needed for the .ppu, and with threads many units can be waiting until
+          that can be written }
+        if thr_active and assigned(module.asmdata) then
+          begin
+            module.asmdata.free;
+            module.asmdata:=nil;
+            current_asmdata:=nil;
+          end;
+
+        { from here on other modules are involved, the thread gives the lock back }
+        thr_lock;
+
         { remove all waits for this unit }
         module.remove_all_waitsforthisunit;
 
@@ -1828,6 +1858,13 @@ type
               module.state:=ms_compiled_waitcrc;
               set_current_module(old_module);
               exit(false);
+            end;
+          { whether there was something to wait for depends on the timing of the
+            threads, the checksum must not }
+          if thr_active then
+            begin
+              tppumodule(module).getppucrc;
+              module.crc_final:=true;
             end;
           end;
         set_current_module(old_module);

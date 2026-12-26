@@ -177,19 +177,22 @@ unit ccharset;
          mappings:=p;
       end;
 
+    threadvar
+      { last result of getmap }
+      strmapcache : string;
+      strmapcachep : punicodemap;
+      cpmapcache : word;
+      cpmapcachep : punicodemap;
+
     function getmap(const s : string) : punicodemap;
 
       var
          hp : punicodemap;
 
-      const
-         mapcache : string = '';
-         mapcachep : punicodemap = nil;
-
       begin
-         if (mapcache=s) and assigned(mapcachep) and (mapcachep^.cpname=s) then
+         if (strmapcache=s) and assigned(strmapcachep) and (strmapcachep^.cpname=s) then
            begin
-              getmap:=mapcachep;
+              getmap:=strmapcachep;
               exit;
            end;
          hp:=mappings;
@@ -198,8 +201,8 @@ unit ccharset;
               if hp^.cpname=s then
                 begin
                    getmap:=hp;
-                   mapcache:=s;
-                   mapcachep:=hp;
+                   strmapcache:=s;
+                   strmapcachep:=hp;
                    exit;
                 end;
               hp:=hp^.next;
@@ -212,14 +215,10 @@ unit ccharset;
       var
          hp : punicodemap;
 
-      const
-         mapcache : word = 0;
-         mapcachep : punicodemap = nil;
-
       begin
-         if (mapcache=cp) and assigned(mapcachep) and (mapcachep^.cp=cp) then
+         if (cpmapcache=cp) and assigned(cpmapcachep) and (cpmapcachep^.cp=cp) then
            begin
-              getmap:=mapcachep;
+              getmap:=cpmapcachep;
               exit;
            end;
          hp:=mappings;
@@ -228,8 +227,8 @@ unit ccharset;
               if hp^.cp=cp then
                 begin
                    getmap:=hp;
-                   mapcache:=cp;
-                   mapcachep:=hp;
+                   cpmapcache:=cp;
+                   cpmapcachep:=hp;
                    exit;
                 end;
               hp:=hp^.next;

@@ -238,6 +238,9 @@ program pp;
 {$endif windows}
 
 uses
+{$if defined(linux) and defined(cpux86_64)}
+  cthreads,
+{$endif}
 {$ifdef heaptrc}
   ppheap,
 {$endif heaptrc}

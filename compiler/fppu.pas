@@ -157,6 +157,7 @@ interface
 implementation
 
 uses
+      cthrcomp,
   cparallel,
   SysUtils,
   cfileutl,
@@ -2026,6 +2027,7 @@ var
 {$endif Test_Double_checksum_write}
 
          discardppu;
+         thr_ppu_written(ppufilename);
          if parallel_worker then
            parallel_publish(modulename^,ppufilename,crc,interface_crc,not parallel_unusable);
       end;

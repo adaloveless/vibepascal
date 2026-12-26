@@ -41,8 +41,11 @@ interface
 
 {$i msgidx.inc}
 
-    var
+    threadvar
       msg : pmessage;
+    var
+      { of the main thread }
+      mainmsg : pmessage;
 
     type
       tmsgqueueevent = procedure(const s:TMsgStr;v,w:longint) of object;
@@ -50,7 +53,8 @@ interface
     var
       msgfilename : string = '';
       { suppress everything except fatal errors, used while skipping code }
-      quiet_comments : boolean = false;
+    threadvar
+      quiet_comments : boolean;
 
     procedure SetRedirectFile(const fn:string);
     function  SetVerbosity(const s:TCmdStr):boolean;
@@ -95,12 +99,15 @@ interface
 
     procedure InitVerbose;
     procedure DoneVerbose;
+    { messages settings and texts of an extra compiler thread }
+    procedure InitThreadVerbose;
+    procedure DoneThreadVerbose;
 
 
     const
       printnodespacing = '   ';
-    var
       { indention used when writing a node tree to the screen }
+    threadvar
       printnodeindention : string;
 
 
@@ -448,7 +455,7 @@ implementation
       end;
 
 
-    var
+    threadvar
       lastfileidx,
       lastmoduleidx : longint;
 
@@ -1006,6 +1013,29 @@ implementation
 {*****************************************************************************
                                 Initialization
 *****************************************************************************}
+
+    procedure InitThreadVerbose;
+      var
+        i : longint;
+      begin
+        new(msg,Init(20,msgidxmax));
+{$ifndef EXTERN_MSG}
+        msg^.LoadIntern(@msgtxt,msgtxtsize,msgtxt_codepage);
+{$endif}
+        { same settings as the main thread, from the command line }
+        for i:=low(msg^.msgstates) to high(msg^.msgstates) do
+          msg^.msgstates[i]:=copy(mainmsg^.msgstates[i]);
+        lastfileidx:=-1;
+        lastmoduleidx:=-1;
+      end;
+
+
+    procedure DoneThreadVerbose;
+      begin
+        dispose(msg,Done);
+        msg:=nil;
+      end;
+
 
     procedure InitVerbose;
       begin

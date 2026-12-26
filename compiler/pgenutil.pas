@@ -71,6 +71,7 @@ uses
 implementation
 
 uses
+      cthrpool,cthrwait,
   { common }
   cutils,fpchash,
   { global }
@@ -289,6 +290,15 @@ uses
 
         { Note: if hmodule.state=ms_load its implementation is not yet ready }
 
+        if thr_active then
+          begin
+            { nothing to do, no lock needed }
+            if (hmodule.state>=ms_compiling_waitfinish) or
+               (current_module.thr_waits_added.IndexOf(hmodule)>=0) then
+              exit;
+            current_module.thr_waits_added.Add(hmodule);
+          end;
+        thr_lock;
         if hmodule.state<ms_compiling_waitfinish then
           begin
             tmodule.ctask_fast_backtrack:=true;
@@ -301,6 +311,7 @@ uses
             if hmodule.waitingunits.indexof(current_module)<0 then
               hmodule.waitingunits.add(current_module);
           end;
+        thr_unlock;
       end;
 
 
@@ -3191,6 +3202,7 @@ uses
                   (assigned(tprocdef(hp).genericdef) and
                   tprocdef(tprocdef(hp).genericdef).forwarddef)
                   { when the implementation of the module was not yet parsed, it will not yet have a generictokenbuf }
+                  or (assigned(hmodule) and not thr_wait_module(hmodule))
                   or not assigned(tprocdef(tprocdef(hp).genericdef).generictokenbuf) then
 
                  begin
@@ -3249,7 +3261,7 @@ uses
                     generic was declared in the same unit (otherwise there
                     should be one) }
                   if ((hmodule=current_module) and tprocdef(def.genericdef).forwarddef)
-                      or ((hmodule<>current_module) and (hmodule.state<ms_compiling_waitfinish)) then
+                      or ((hmodule<>current_module) and not thr_wait_module(hmodule)) then
                     begin
                       readdlist.add(def);
                       continue;

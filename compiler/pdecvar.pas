@@ -917,8 +917,8 @@ implementation
        end;
 
 
-    var
-       variantrecordlevel : longint = 0;
+     threadvar
+       variantrecordlevel : longint;
 
 
     procedure read_public_and_external_sc(sc:TFPObjectList);

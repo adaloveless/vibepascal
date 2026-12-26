@@ -333,6 +333,7 @@ interface
 implementation
 
     uses
+      cthrpool,
       SysUtils,
       cutils,cfileutl,
       systems,
@@ -353,6 +354,7 @@ implementation
         set_current_scanner sets the _temp_scanner variable.
         If _temp_scanner is set, it is returned as the current scanner
       }
+    threadvar
       _temp_scanner : tscannerfile;
 
       function current_scanner : tscannerfile;  { current scanner in use }
@@ -398,7 +400,8 @@ implementation
             low:=mid;
          end;
         is_keyword:=(current_scanner.pattern=tokeninfo^[ttoken(high)].str) and
-                    ((tokeninfo^[ttoken(high)].keyword*current_settings.modeswitches)<>[]);
+                    (((tokeninfo^[ttoken(high)].keyword*current_settings.modeswitches)<>[]) or
+                     (fail_is_keyword and (ttoken(high)=_FAIL)));
       end;
 
 
@@ -2692,6 +2695,7 @@ type
             mac.is_compiler_var:=false;
           { delete old definition }
             mac.free_buftext;
+            mac.is_unit_copy:=false;
           end;
         Message1(parser_c_macro_defined,mac.name);
         mac.is_used:=true;
@@ -2799,6 +2803,7 @@ type
             mac.is_compiler_var:=true;
           { delete old definition }
             mac.free_buftext;
+            mac.is_unit_copy:=false;
           end;
         Message1(parser_c_macro_defined,mac.name);
         mac.is_used:=true;
@@ -2867,6 +2872,7 @@ type
              mac.is_c_macro:=false;
              { delete old definition }
              mac.free_buftext;
+             mac.is_unit_copy:=false;
           end;
         Message1(parser_c_macro_undefined,mac.name);
         mac.is_used:=true;
@@ -3936,7 +3942,11 @@ type
           dec(inputpointer);
 {$endif check_inputpointer_limits}
         { install buffer }
-        replaytokenbuf:=buf;
+        { another thread can be replaying the same tokens }
+        if thr_active then
+          replaytokenbuf:=buf.create_reader
+        else
+          replaytokenbuf:=buf;
 
         { ensure that existing message state records won't be freed }
         current_settings.pmessage:=nil;
@@ -3986,6 +3996,8 @@ type
             orgpattern:=replaystack.orgpattern;
             copywidestring(replaystack.patternw,patternw);
             cstringpattern:=replaystack.cstringpattern;
+            if replaytokenbuf.is_reader then
+              replaytokenbuf.free;
             replaytokenbuf:=replaystack.tokenbuf;
             change_endian_for_replay:=replaystack.tokenbuf_needs_swapping;
             { restore compiler settings }
@@ -6824,7 +6836,7 @@ type
               with tokeninfo^[ttoken(high)] do
                 if pattern=str then
                   begin
-                    if (keyword*current_settings.modeswitches)<>[] then
+                    if ((keyword*current_settings.modeswitches)<>[]) or (fail_is_keyword and (ttoken(high)=_FAIL)) then
                       if op=NOTOKEN then
                         token:=ttoken(high)
                       else
@@ -7413,7 +7425,7 @@ exit_label:
                   with tokeninfo^[ttoken(high)] do
                     if pattern=str then
                       begin
-                        if (keyword*current_settings.modeswitches)<>[] then
+                        if ((keyword*current_settings.modeswitches)<>[]) or (fail_is_keyword and (ttoken(high)=_FAIL)) then
                           if op=NOTOKEN then
                             optoken:=ttoken(high)
                           else

@@ -36,6 +36,8 @@ unit optcall;
   implementation
 
     uses
+      cthrwait,
+      cthrpool,
       cutils,
       cclasses,
       verbose,globals,
@@ -71,7 +73,7 @@ unit optcall;
         threshold class of pathological inlining. }
       MAX_INLINE_EXPANSIONS_PER_OPTINLINE = 4096;
 
-    var
+    threadvar
       inline_expansion_count : longint;
       inline_expansion_error_emitted : boolean;
 
@@ -148,7 +150,7 @@ unit optcall;
         callnode: tcallnode;
       begin
         result:=fen_false;
-        if not(_n.nodetype=calln) or not(po_inline in tcallnode(_n).procdefinition.procoptions) then
+        if not(_n.nodetype=calln) or not thr_is_inline(tcallnode(_n).procdefinition) then
           exit;
         callnode:=tcallnode(_n);
 
@@ -207,7 +209,10 @@ unit optcall;
         callnode.createinlineparas;
 
         { create a copy of the body and replace parameter loads with the parameter values }
+        { copying stores the new temps in the nodes that are copied }
+        thr_lazy_enter;
         body:=tprocdef(callnode.procdefinition).inlininginfo^.code.getcopy;
+        thr_lazy_leave;
         foreachnodestatic(pm_postprocess,body,@ removeusercodeflag,nil);
         foreachnodestatic(pm_postprocess,body,@importglobalsyms,nil);
         foreachnodestatic(pm_postprocess,body,@setinlinelevel,pointer(callnode.inlinelevel+1));

@@ -63,6 +63,7 @@ type
 implementation
 
 uses
+  cthrpool,
   cutils,globals,verbose,cpubase;
 
 const
@@ -96,7 +97,7 @@ type
     addr: aword;
   end;
 
-var
+threadvar
   current_unw: TWin64Cfi;
 
 function EncodeReg(r: TRegister): integer;
@@ -403,9 +404,17 @@ begin
 end;
 
 
+{ every compiler thread needs its own }
+procedure create_unw;
+  begin
+    current_unw:=TWin64CFI.Create;
+  end;
+
+
 initialization
   cai_seh_directive:=tai_seh_directive_x64;
-  current_unw:=TWin64CFI.Create;
+  create_unw;
+  thr_register_init(@create_unw);
 finalization
   current_unw.Free;
 end.

@@ -36,35 +36,44 @@ interface
          a ; on the statement before }
        endtokens = [_SEMICOLON,_END,_ELSE,_UNTIL,_EXCEPT,_FINALLY];
 
-    var
        { true, if we are after an assignment }
-       afterassignment : boolean = false;
+     threadvar
+       afterassignment : boolean;
 
        { true, if we are parsing arguments }
-       in_args : boolean = false;
+     threadvar
+       in_args : boolean;
 
        { true, if we are parsing arguments allowing named parameters }
-       named_args_allowed : boolean = false;
+     threadvar
+       named_args_allowed : boolean;
 
        { true, if we got an @ to get the address }
-       got_addrn  : boolean = false;
+     threadvar
+       got_addrn  : boolean;
 
        { special for handling procedure vars }
-       getprocvardef : tprocvardef = nil;
+     threadvar
+       getprocvardef : tprocvardef;
 
        { special for function reference vars }
-       getfuncrefdef : tobjectdef = nil;
+     threadvar
+       getfuncrefdef : tobjectdef;
 
        { for operators }
+     threadvar
        optoken : ttoken;
 
        { true, if only routine headers should be parsed }
+     threadvar
        parse_only : boolean;
 
        { true, if we found a name for a named arg }
+     threadvar
        found_arg_name : boolean;
 
        { true, if we are parsing generic declaration }
+     threadvar
        parse_generic : boolean;
 
     procedure identifier_not_found(const s:string);
@@ -113,7 +122,7 @@ interface
     function try_consume_hintdirective(var symopt:tsymoptions; var deprecatedmsg:pshortstring):boolean;
 
     { just for an accurate position of the end of a procedure (PM) }
-    var
+     threadvar
        last_endtoken_filepos: tfileposinfo;
 
 

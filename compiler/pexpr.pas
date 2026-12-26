@@ -86,11 +86,12 @@ implementation
     function sub_expr(pred_level:Toperator_precedence;flags:texprflags;factornode:tnode):tnode;forward;
     function exit_tuple_body(out block:tnode;out single_expr:tnode):boolean;forward;
 
-    var
        { true, if the inherited call is anonymous }
-       anon_inherited : boolean = false;
+     threadvar
+       anon_inherited : boolean;
        { last def found, only used by anon. inherited calls to insert proper type casts }
-       srdef : tdef = nil;
+     threadvar
+       srdef : tdef;
 
     procedure string_dec(var def:tdef; allowtypedef: boolean);
     { reads a string type with optional length }

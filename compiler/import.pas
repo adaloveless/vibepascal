@@ -48,6 +48,7 @@ type
 var
   CImportLib  : array[tsystem] of TImportLibClass;
   CDLLScanner : array[tsystem] of TDLLScannerClass;
+threadvar
   ImportLib   : TImportLib;
 
 procedure RegisterImport(t:tsystem;c:TImportLibClass);

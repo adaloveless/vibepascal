@@ -48,7 +48,7 @@ unit scandir;
     type
       tswitchesstatestack = array[0..switchesstatestackmax] of tsavedswitchesstate;
 
-    var
+    threadvar
       switchesstatestack:tswitchesstatestack;
       switchesstatestackpos: Integer;
 

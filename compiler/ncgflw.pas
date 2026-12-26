@@ -525,7 +525,7 @@ implementation
                              SecondTryExcept
 *****************************************************************************}
 
-    var
+     threadvar
        endexceptlabel : tasmlabel;
 
      { jump out of an try/except block }

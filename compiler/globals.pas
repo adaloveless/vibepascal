@@ -380,8 +380,10 @@ Const
        namespacelist : TCmdStrList;
        // During scanning/parsing, a module may not yet be available.
        // Scanner checks first current_namespacelist, then local_namespacelist
+     threadvar
        premodule_namespacelist,                    // always set: used as long as current_namespacelist is not correctly set.
        current_namespacelist : TCmdStrList;        // Set when parsing module to the current module's namespace.
+     var
        { contains tpackageentry entries }
        packagelist : TFPHashList;
        autoloadunits      : string;
@@ -424,13 +426,16 @@ Const
        iPhoneOSVersionMin: tversion;
        RelocSectionSetExplicitly : boolean;
 
+     threadvar
        current_tokenpos,                  { position of the last token }
        current_filepos : tfileposinfo;    { current position }
 
+     var
        nwscreenname : string;
        nwthreadname : string;
        nwcopyright  : string;
 
+     threadvar
        codegenerror : boolean;           { true if there is an error reported }
        exception_raised : boolean;           { true if there is an exception reported }
 
@@ -438,14 +443,17 @@ Const
 
        exceptblockcounter    : integer;  { each except block gets a unique number check gotos      }
        current_exceptblock        : integer;  { the exceptblock number of the current block (0 if none) }
+     var
        LinkLibraryAliases : TLinkStrMap;
        LinkLibraryOrder   : TLinkStrMap;
 
 
-       init_settings,
+       init_settings      : tsettings;
+     threadvar
        current_settings   : tsettings;
 
        pendingstate       : tpendingstate;
+     var
      { Memory sizes }
        heapsize,
        maxheapsize : int64;
@@ -470,12 +478,15 @@ Const
 
        cgbackend: tcgbackend;
 
-       Inside_asm_statement : boolean = false;
-
-       global_unit_count : word = 0;
+     threadvar
+       Inside_asm_statement : boolean;
 
        { for error info in pp.pas }
-       parser_current_file : string = '';
+     threadvar
+       parser_current_file : string;
+
+     var
+       global_unit_count : word = 0;
 
 {$if defined(m68k) or defined(arm)}
        { PalmOS resources }

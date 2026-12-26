@@ -576,7 +576,7 @@ unit cgobj;
     function joinreg64(reglo,reghi : tregister) : tregister64;
 {$endif cpu64bitalu}
 
-    var
+    threadvar
        { Main code generator class }
        cg : tcg;
 {$ifdef cpu64bitalu}

@@ -328,7 +328,9 @@ interface
           constructor create(adefowner:tdef);
        end;
 
-    var
+    threadvar
+      dupnr : longint; { unique number for duplicate symbols }
+      blocksymtable_uid : longint; { monotonic id handed to each blocksymtable (mr3q62te) }
        systemunit     : tglobalsymtable; { pointer to the system unit }
 
     type
@@ -499,6 +501,7 @@ interface
 implementation
 
     uses
+      cthrpool,
       { global }
       verbose,globals,systems,
       { symtable }
@@ -514,9 +517,6 @@ implementation
       ;
 
 
-    var
-      dupnr : longint; { unique number for duplicate symbols }
-      blocksymtable_uid : longint; { monotonic id handed to each blocksymtable (mr3q62te) }
 
 {*****************************************************************************
                              TStoredSymtable
@@ -1187,10 +1187,15 @@ implementation
       begin
          if not init_final_check_done then
            begin
-             exclude(tableoptions,sto_needs_init_final);
-             exclude(tableoptions,sto_has_non_trivial_init);
-             SymList.ForEachCall(@_needs_init_final,nil);
-             init_final_check_done:=true;
+             thr_lazy_enter;
+             if not init_final_check_done then
+               begin
+                 exclude(tableoptions,sto_needs_init_final);
+                 exclude(tableoptions,sto_has_non_trivial_init);
+                 SymList.ForEachCall(@_needs_init_final,nil);
+                 init_final_check_done:=true;
+               end;
+             thr_lazy_leave;
            end;
       end;
 
@@ -4939,6 +4944,17 @@ implementation
             srsym:=tsym(stackitem^.symtable.FindWithHash(hashedid));
             if assigned(srsym) then
               begin
+                { macros are changed when they are used or defined again, and
+                  other units can be compiled at the same time: every unit works
+                  with its own copy }
+                if assigned(current_module) and
+                   (srsym.typ=macrosym) and
+                   (srsym.owner<>current_module.localmacrosymtable) then
+                  begin
+                    srsym:=tmacro(srsym).GetCopy;
+                    tmacro(srsym).is_unit_copy:=true;
+                    current_module.localmacrosymtable.insertsym(srsym);
+                  end;
                 result:= srsym;
                 exit;
               end;

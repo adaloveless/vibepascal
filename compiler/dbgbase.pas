@@ -40,6 +40,8 @@ interface
         { collect all defs in one list so we can reset them easily }
         defnumberlist      : TFPObjectList;
         deftowritelist     : TFPObjectList;
+        { units whose types have been handled, with several threads }
+        writtenunits       : THashSet;
         procedure appenddef(list:TAsmList;def:tdef);
         procedure beforeappenddef(list:TAsmList;def:tdef);virtual;
         procedure afterappenddef(list:TAsmList;def:tdef);virtual;
@@ -83,6 +85,7 @@ interface
         procedure write_used_unit_type_info(list:TAsmList;hp:tmodule);
       public
         constructor Create;virtual;
+        destructor Destroy;override;
         procedure inserttypeinfo;virtual;
         procedure insertmoduleinfo;virtual;
         procedure insertlineinfo(list:TAsmList);virtual;
@@ -92,6 +95,7 @@ interface
 
     var
       CDebugInfo : array[tdbg] of TDebugInfoClass;
+    threadvar
       current_debuginfo : tdebuginfo;
 
     procedure InitDebugInfo(hp:tmodule; restore_current_debuginfo : boolean);
@@ -102,10 +106,19 @@ interface
 implementation
 
     uses
+      sysutils,
+      cthrpool,
       cutils,
       globals,
       verbose,
       cgbase;
+
+
+    destructor TDebugInfo.Destroy;
+      begin
+        FreeAndNil(writtenunits);
+        inherited;
+      end;
 
 
     constructor TDebugInfo.Create;
@@ -589,6 +602,12 @@ implementation
       var
         hp : tmodule;
       begin
+        FreeAndNil(writtenunits);
+        if thr_active then
+          begin
+            writtenunits:=THashSet.Create(256,true,false);
+            exit;
+          end;
         hp:=tmodule(loaded_units.first);
         while assigned(hp) do
           begin
@@ -601,14 +620,26 @@ implementation
     procedure TDebugInfo.write_used_unit_type_info(list:TAsmList;hp:tmodule);
       var
         pu : tused_unit;
+        todo : boolean;
       begin
         pu:=tused_unit(hp.used_units.first);
         while assigned(pu) do
           begin
-            if not pu.u.is_dbginfo_written and not assigned(pu.u.package) then
+            if assigned(writtenunits) then
+              { the uses clause of the implementation of another unit may not have been
+                parsed yet, depending on the timing of the threads }
+              todo:=((hp=current_module) or pu.in_interface) and
+                not assigned(pu.u.package) and
+                not assigned(writtenunits.Find(@pu.u,sizeof(pu.u)))
+            else
+              todo:=not pu.u.is_dbginfo_written and not assigned(pu.u.package);
+            if todo then
               begin
                 { prevent infinite loop for circular dependencies }
-                pu.u.is_dbginfo_written:=true;
+                if assigned(writtenunits) then
+                  writtenunits.FindOrAdd(@pu.u,sizeof(pu.u))
+                else
+                  pu.u.is_dbginfo_written:=true;
                 { write type info from used units, use a depth first
                   strategy to reduce the recursion in writing all
                   dependent stabs }

@@ -38,6 +38,7 @@ uses fmodule;
 implementation
 
     uses
+      cthrpool,
 {$IFNDEF USE_FAKE_SYSUTILS}
       sysutils,
 {$ELSE}
@@ -429,6 +430,8 @@ implementation
          symtablestack:=tdefawaresymtablestack.create;
          macrosymtablestack:=TSymtablestack.create;
          systemunit:=nil;
+         dupnr:=0;
+         blocksymtable_uid:=0;
          current_settings.defproccall:=init_settings.defproccall;
          current_exceptblock:=0;
          exceptblockcounter:=0;
@@ -437,6 +440,13 @@ implementation
 
          { Load current state from the init values }
          current_settings:=init_settings;
+         { do not take over what the unit before this one has left behind, it
+           depends on the timing which one that is }
+         if thr_active then
+           begin
+             status.verbosity:=thr_verbosity;
+             RestoreLocalVerbosity(nil);
+           end;
 
          set_current_module(module);
          if not (module.state in [ms_compile]) then

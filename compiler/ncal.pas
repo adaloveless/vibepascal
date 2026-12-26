@@ -325,6 +325,7 @@ interface
 implementation
 
     uses
+      cthrpool,cthrwait,
       systems,
       verbose,globals,fmodule,ppu,
       aasmbase,aasmdata,
@@ -1412,8 +1413,8 @@ implementation
                      { if we handled already the proc. body and it is not inlined,
                        we can propagate the information if the address of a parameter is taken or not }
                      ((callnode.procdefinition.typ=procdef) and
-                      not(po_inline in tprocdef(callnode.procdefinition).procoptions) and
-                      (tprocdef(callnode.procdefinition).is_implemented) and
+                      not thr_is_inline(callnode.procdefinition) and
+                      thr_is_implemented(tprocdef(callnode.procdefinition)) and
                       not(parasym.addr_taken)) then
                        make_not_regable(left,[ra_addr_regable])
                      else
@@ -1433,8 +1434,8 @@ implementation
                         { if we handled already the proc. body and it is not inlined,
                           we can propagate the information if the address of a parameter is taken or not }
                         ((callnode.procdefinition.typ=procdef) and
-                         not(po_inline in tprocdef(callnode.procdefinition).procoptions) and
-                         (tprocdef(callnode.procdefinition).is_implemented) and
+                         not thr_is_inline(callnode.procdefinition) and
+                         thr_is_implemented(tprocdef(callnode.procdefinition)) and
                          not(parasym.addr_taken)) then
                           make_not_regable(left,[ra_addr_regable])
                         else
@@ -1449,8 +1450,8 @@ implementation
                         { if we handled already the proc. body and it is not inlined,
                           we can propagate the information if the address of a parameter is taken or not }
                         ((callnode.procdefinition.typ=procdef) and
-                         not(po_inline in tprocdef(callnode.procdefinition).procoptions) and
-                         (tprocdef(callnode.procdefinition).is_implemented) and
+                         not thr_is_inline(callnode.procdefinition) and
+                         thr_is_implemented(tprocdef(callnode.procdefinition)) and
                          not(parasym.addr_taken)) then
                           make_not_regable(left,[ra_addr_regable])
                         else
@@ -1467,8 +1468,8 @@ implementation
                         { if we handled already the proc. body and it is not inlined,
                           we can propagate the information if the address of a parameter is taken or not }
                         ((callnode.procdefinition.typ=procdef) and
-                         not(po_inline in tprocdef(callnode.procdefinition).procoptions) and
-                         (tprocdef(callnode.procdefinition).is_implemented) and
+                         not thr_is_inline(callnode.procdefinition) and
+                         thr_is_implemented(tprocdef(callnode.procdefinition)) and
                          not(parasym.addr_taken)) then
                           make_not_regable(left,[ra_addr_regable])
                         else
@@ -4370,7 +4371,9 @@ implementation
                overload was picked }
              if assigned(tprocdef(procdefinition).genericdef) and
                  assigned(tprocdef(tprocdef(procdefinition).genericdef).procsym) and
-                 (tprocdef(tprocdef(procdefinition).genericdef).procsym.refs=0) then
+                 { refs counts the references by all units: which one is the first depends
+                   on the timing with several threads }
+                 (thr_active or (tprocdef(tprocdef(procdefinition).genericdef).procsym.refs=0)) then
                addsymref(tprocdef(tprocdef(procdefinition).genericdef).procsym);
            end;
 
@@ -4892,8 +4895,9 @@ implementation
         para : tcallparanode;
       begin
         { Can we inline the procedure? }
-        if (po_inline in procdefinition.procoptions) and
+        if thr_is_inline(procdefinition) and
            (procdefinition.typ=procdef) and
+           thr_wait_body(tprocdef(procdefinition)) and
            tprocdef(procdefinition).has_inlininginfo and
            heuristics_favors_inlining then
           begin
@@ -4929,7 +4933,7 @@ implementation
 
     function tcallnode.doinlining: boolean;
       begin
-        result:=not((po_inline in procdefinition.procoptions) and
+        result:=not(thr_is_inline(procdefinition) and
           (procdefinition.typ=procdef) and
           ((pio_inline_not_possible in tprocdef(procdefinition).implprocoptions) or
            not(cnf_do_inline in callnodeflags)))
@@ -4967,7 +4971,7 @@ implementation
                   persistently by the callee (it becomes invalid when the callee
                   returns)                                                       }
                 if not(vo_is_funcret in hp.parasym.varoptions) and
-                   ((po_inline in procdefinition.procoptions) or
+                   (thr_is_inline(procdefinition) or
                      (not(po_compilerproc in procdefinition.procoptions) and
                      (hp.parasym.varspez=vs_const))
                    ) then
@@ -5006,7 +5010,7 @@ implementation
          if (cs_opt_remove_empty_proc in current_settings.optimizerswitches) and
             not(cnf_return_value_used in callnodeflags) and
            (procdefinition.typ=procdef) and
-           tprocdef(procdefinition).isempty and
+           thr_is_empty(tprocdef(procdefinition)) and
            { allow only certain proc options }
            ((tprocdef(procdefinition).procoptions-[po_none,po_classmethod,po_staticmethod,
              po_interrupt,po_iocheck,po_assembler,po_msgstr,po_msgint,po_exports,po_external,po_overload,

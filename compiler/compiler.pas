@@ -160,6 +160,7 @@ function Compile(const cmd:TCmdStr):longint;
 implementation
 
 uses
+      cthrcomp,
   finput,
   fppu,
   cparallel,
@@ -305,8 +306,6 @@ begin
        else
   {$endif PREPROCWRITE}
          begin
-         if parallel_jobs<>0 then
-           parallel_run_workers;
          m:=tppumodule.create(Nil,'',inputfilepath+inputfilename,false);
          m.state:=ms_compile;
          m.is_initial:=true;
@@ -314,6 +313,7 @@ begin
          addloadedunit(m);
          main_module:=m;
          task_handler.addmodule(m);
+         thr_compile_units;
          task_handler.processqueue;
          { a -j worker gets here if a unit is compiled instead of a program }
          if parallel_worker then

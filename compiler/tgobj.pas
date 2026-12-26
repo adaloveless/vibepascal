@@ -156,8 +156,9 @@ unit tgobj;
        end;
        ttgobjclass = class of ttgobj;
 
-     var
+     threadvar
        tg: ttgobj;
+     var
        tgobjclass: ttgobjclass = ttgobj;
 
     procedure location_freetemp(list:TAsmList; const l : tlocation);

@@ -160,6 +160,7 @@ interface
        initialmacrosymtable: TSymtable;   { macros initially defined by the compiler or
                                             given on the command line. Is common
                                             for all files compiled and do not change. }
+     threadvar
        macrosymtablestack,
        symtablestack        : TSymtablestack;
 

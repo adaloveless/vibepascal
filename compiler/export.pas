@@ -92,6 +92,7 @@ type
 
 var
   CExportLib : array[tsystem] of TExportLibClass;
+threadvar
   ExportLib  : TExportLib;
 
 procedure RegisterExport(t:tsystem;c:TExportLibClass);

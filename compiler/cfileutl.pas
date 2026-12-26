@@ -162,6 +162,7 @@ type
 implementation
 
     uses
+      cthrpool,
       Comphook,
       Globals;
 
@@ -416,10 +417,12 @@ end;
       var
         CachedDir : TCachedDirectory;
       begin
+        thr_lazy_enter;
         Result:=false;
         CachedDir:=GetDirectory(ExtractFilePath(AName));
         if assigned(CachedDir) then
           Result:=CachedDir.FileExists(ExtractFileName(AName));
+        thr_lazy_leave;
       end;
 
 
@@ -427,10 +430,12 @@ end;
       var
         CachedDir : TCachedDirectory;
       begin
+        thr_lazy_enter;
         Result:=false;
         CachedDir:=GetDirectory(ExtractFilePath(path+fn));
         if assigned(CachedDir) then
           Result:=CachedDir.FileExistsCaseAware(path,fn,FoundName);
+        thr_lazy_leave;
       end;
 
 
@@ -438,15 +443,18 @@ end;
       var
         CachedDir : TCachedDirectory;
       begin
+        thr_lazy_enter;
         Result:=false;
         CachedDir:=GetDirectory(ExtractFilePath(AName));
         if assigned(CachedDir) then
           Result:=CachedDir.DirectoryExists(ExtractFileName(AName));
+        thr_lazy_leave;
       end;
 
 
     function TDirectoryCache.FindFirst(const APattern:TCmdStr;var Res:TCachedSearchRec):boolean;
       begin
+        thr_lazy_enter;
         Res.Pattern:=ExtractFileName(APattern);
         Res.CachedDir:=GetDirectory(ExtractFilePath(APattern));
         Res.CachedDir.ForceUseCache;
@@ -455,6 +463,7 @@ end;
           Result:=FindNext(Res)
         else
           Result:=false;
+        thr_lazy_leave;
       end;
 
 
@@ -462,6 +471,7 @@ end;
       var
         entry: PCachedDirectoryEntry;
       begin
+        thr_lazy_enter;
         if Res.EntryIndex<Res.CachedDir.DirectoryEntries.Count then
           begin
             if (tf_files_case_aware in source_info.flags) then
@@ -480,6 +490,7 @@ end;
           end
         else
           Result:=false;
+        thr_lazy_leave;
       end;
 
 

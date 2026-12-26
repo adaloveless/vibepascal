@@ -219,6 +219,7 @@ interface
           _vardef     : tdef;
           vardefderef : tderef;
 
+          function is_foreign_global: boolean;
           function get_addr_taken: boolean;
           function get_different_scope: boolean;
           procedure setregable;
@@ -503,6 +504,8 @@ interface
           {e. g. an IFDEF which returns false, will not be registered as used,}
           {since there is no place to register its use. }
           is_used : boolean;
+          {A copy for this unit of a macro defined at startup or by another unit}
+          is_unit_copy : boolean;
           buftext : TAnsiCharDynArray;
           buflen  : longint;
           constructor create(const n : TSymStr);
@@ -553,7 +556,7 @@ implementation
        systems,
        { symtable }
        defutil,symtable,
-       fmodule,finput,
+       fmodule,finput,cthrpool,
        { tree }
        node,
        { aasm }
@@ -2113,8 +2116,25 @@ implementation
       end;
 
 
+    { with several threads: is this a global variable of a unit that is not the one
+      being compiled? What other units do with it depends on the timing, so then it
+      is neither recorded nor used that nothing has been recorded }
+    function tabstractvarsym.is_foreign_global: boolean;
+      begin
+        result:=thr_active and (typ=staticvarsym) and
+          assigned(current_module) and assigned(owner) and
+          { other symtables, e.g. of a block, do not have a moduleid }
+          (owner.symtabletype in [globalsymtable,staticsymtable]) and
+          (owner.moduleid<>current_module.moduleid);
+      end;
+
+
+    { these do not write when nothing changes, inline routines are shared by all
+      threads }
     procedure tabstractvarsym.set_addr_taken(AValue: boolean);
       begin
+        if ((vsa_addr_taken in varsymaccess)=AValue) or is_foreign_global then
+          exit;
         if AValue then
           include(varsymaccess, vsa_addr_taken)
         else
@@ -2124,6 +2144,8 @@ implementation
 
     procedure tabstractvarsym.set_different_scope(AValue: boolean);
       begin
+        if ((vsa_different_scope in varsymaccess)=AValue) or is_foreign_global then
+          exit;
         if AValue then
           include(varsymaccess, vsa_different_scope)
         else
@@ -2178,13 +2200,13 @@ implementation
 
     function tabstractvarsym.get_addr_taken: boolean;
       begin
-        result:=vsa_addr_taken in varsymaccess;
+        result:=(vsa_addr_taken in varsymaccess) or is_foreign_global;
       end;
 
 
     function tabstractvarsym.get_different_scope: boolean;
       begin
-        result:=vsa_different_scope in varsymaccess;
+        result:=(vsa_different_scope in varsymaccess) or is_foreign_global;
       end;
 
 

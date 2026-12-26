@@ -98,6 +98,7 @@ interface
 implementation
 
     uses
+      cthrwait,
       cutils,cclasses,
       fpchash,
       globtype,globals,verbose,constexp,
@@ -955,7 +956,7 @@ implementation
         hp : PCGParaLocation;
       begin
         result:=false;
-        if procdef.isempty then
+        if thr_is_empty(procdef) then
           begin
 {$ifdef x86}
             paramanager.create_funcretloc_info(procdef,calleeside);

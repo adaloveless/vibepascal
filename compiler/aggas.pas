@@ -128,7 +128,7 @@ implementation
     const
       line_length = 70;
 
-    var
+    threadvar
       symendcount  : longint;
 
 {****************************************************************************}

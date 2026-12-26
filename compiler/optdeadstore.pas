@@ -72,7 +72,7 @@ unit optdeadstore;
                     ((tloadnode(a.left).symtableentry.typ=staticvarsym) and
                      (tloadnode(a.left).symtable.symtabletype=staticsymtable) and
                      (current_procinfo.procdef.proctypeoption<>potype_unitinit) and
-                     not(vsa_different_scope in tstaticvarsym(tloadnode(a.left).symtableentry).varsymaccess)
+                     not(tstaticvarsym(tloadnode(a.left).symtableentry).different_scope)
                     )
                    ) and
                     ((a.right.nodetype in [niln,stringconstn,pointerconstn,setconstn,guidconstn]) or

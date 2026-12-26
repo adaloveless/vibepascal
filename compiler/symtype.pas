@@ -54,6 +54,13 @@ interface
       tpublishproperty = (pp_ignore, pp_error, pp_publish);
 
       tdef = class(TDefEntry)
+       private
+         fdbg_state  : tdefdbgstatus;
+         function get_dbg_state : tdefdbgstatus;
+         procedure set_dbg_state(v : tdefdbgstatus);
+       public
+         { while debug information of a module is generated }
+         property dbg_state : tdefdbgstatus read get_dbg_state write set_dbg_state;
         protected
          { whether this def is already registered in the unit's def list }
          function registered : boolean;
@@ -71,7 +78,6 @@ interface
          typesym    : tsym;  { which type the definition was generated this def }
          { stabs debugging }
          stab_number : word;
-         dbg_state   : tdefdbgstatus;
          defoptions  : tdefoptions;
          defstates   : tdefstates;
          constructor create(dt:tdeftyp);
@@ -133,12 +139,15 @@ interface
          { size of fileinfo is 10 bytes, so if a >word aligned type would follow,
            two bytes of memory would be wasted, so we put two one byte fields over here }
          visibility : tvisibility;
-         isdbgwritten : boolean;
+         fisdbgwritten : boolean;
          symoptions : tsymoptions;
          refs       : longint;
          reflist    : TLinkedList;
          { deprecated optionally can have a message }
          deprecatedmsg: pshortstring;
+         function get_isdbgwritten : boolean;
+         procedure set_isdbgwritten(v : boolean);
+         property isdbgwritten : boolean read get_isdbgwritten write set_isdbgwritten;
          constructor create(st:tsymtyp;const aname:string);
          destructor  destroy;override;
          function  mangledname:TSymStr; virtual;
@@ -245,6 +254,7 @@ interface
 implementation
 
     uses
+      cthrpool,
        SysUtils,
        crefs,
        verbose,
@@ -382,6 +392,81 @@ implementation
       end;
 
 {$endif DEBUG_NODE_XML}
+
+    { with several threads every module needs its own state, a def can be written
+      in more than one module at the same time }
+    function tdef.get_dbg_state : tdefdbgstatus;
+      var
+        p : PHashSetItem;
+        d : tdef;
+      begin
+        if not thr_active or not assigned(current_module) then
+          exit(fdbg_state);
+        result:=dbg_state_unused;
+        if assigned(current_module.thr_dbgstates) then
+          begin
+            d:=self;
+            p:=current_module.thr_dbgstates.Find(@d,sizeof(d));
+            if assigned(p) then
+              result:=tdefdbgstatus(ptruint(p^.Data));
+          end;
+      end;
+
+
+    procedure tdef.set_dbg_state(v : tdefdbgstatus);
+      var
+        d : tdef;
+      begin
+        if not thr_active or not assigned(current_module) then
+          fdbg_state:=v
+        else
+          begin
+            if not assigned(current_module.thr_dbgstates) then
+              current_module.thr_dbgstates:=THashSet.Create(256,true,false);
+            d:=self;
+            current_module.thr_dbgstates.FindOrAdd(@d,sizeof(d))^.Data:=TObject(ptruint(v));
+          end;
+      end;
+
+
+    { the same for syms }
+    function tsym.get_isdbgwritten : boolean;
+      var
+        d : tsym;
+      begin
+        if not thr_active or not assigned(current_module) then
+          exit(fisdbgwritten);
+        d:=self;
+        result:=assigned(current_module.thr_dbgsyms) and
+          assigned(current_module.thr_dbgsyms.Find(@d,sizeof(d)));
+      end;
+
+
+    procedure tsym.set_isdbgwritten(v : boolean);
+      var
+        p : PHashSetItem;
+        d : tsym;
+      begin
+        if not thr_active or not assigned(current_module) then
+          begin
+            fisdbgwritten:=v;
+            exit;
+          end;
+        d:=self;
+        if v then
+          begin
+            if not assigned(current_module.thr_dbgsyms) then
+              current_module.thr_dbgsyms:=THashSet.Create(256,true,false);
+            current_module.thr_dbgsyms.FindOrAdd(@d,sizeof(d));
+          end
+        else if assigned(current_module.thr_dbgsyms) then
+          begin
+            p:=current_module.thr_dbgsyms.Find(@d,sizeof(d));
+            if assigned(p) then
+              current_module.thr_dbgsyms.Remove(p);
+          end;
+      end;
+
 
     constructor tdef.create(dt:tdeftyp);
       begin
@@ -552,7 +637,10 @@ implementation
           temporary) exceptionsymtable is freed }
         if origowner.symtabletype=exceptsymtable then
           internalerror(2015111701)
-        else if origowner.symtabletype=localsymtable then
+        else if (origowner.symtabletype=localsymtable) and
+           { a local def of an inline routine of another unit: that symtable
+             can be in use by the thread that compiles that unit }
+           (not thr_active or (origowner.moduleid=current_module.moduleid)) then
           result:=origowner
         else if assigned(current_module.localsymtable) then
           result:=current_module.localsymtable
@@ -631,7 +719,7 @@ implementation
          RefList:=nil;
          symoptions:=[];
          fileinfo:=current_tokenpos;
-         isdbgwritten := false;
+         fisdbgwritten := false;
          visibility:=vis_public;
          deprecatedmsg:=nil;
          symid:=symid_not_registered;

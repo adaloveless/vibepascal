@@ -616,8 +616,8 @@ unit rgobj;
           ungetcpuregister(list,newreg(regtype,i,defaultsub));
     end;
 
-    var
-      rtindex : longint = 0;
+    threadvar
+      rtindex : longint;
     procedure trgobj.do_register_allocation(list:TAsmList;headertai:tai);
       var
         spillingcounter:longint;

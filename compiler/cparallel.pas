@@ -60,6 +60,9 @@ interface
     procedure parallel_worker_done;
     { worker: the source could not be handled, does not return }
     procedure parallel_worker_failed;
+    function cpu_count:longint;
+    { returns a reason if this compilation cannot be split }
+    function not_possible:string;
     { parent: compile the units with parallel_jobs workers }
     procedure parallel_run_workers;
 

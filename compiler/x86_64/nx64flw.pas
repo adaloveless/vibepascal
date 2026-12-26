@@ -62,7 +62,7 @@ implementation
     aasmbase,aasmtai,aasmdata,aasmcpu,
     procinfo,cpupi,procdefutil;
 
-  var
+  threadvar
     endexceptlabel: tasmlabel;
 
 

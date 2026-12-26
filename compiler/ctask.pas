@@ -66,9 +66,6 @@ type
     procedure queuemodule(m: tmodule);
     function restore_state(m: tmodule): ttask;
     function reload_module(m: tmodule): ttask;
-    function recompile_module(m: tmodule): ttask;
-    procedure update_circular_unit_groups;
-    procedure search_finished_scc(m: tmodule{$IFDEF DEBUG_PPU_CYCLES}; const Indent: string = ''{$ENDIF});
     function find_unfinished_leaf_scc(m: tmodule): tmodule;
     function is_uses_waiting(m: tmodule; uu: tused_unit): boolean;
     function check_do_reload_cycle(scc_root: tmodule): boolean;
@@ -80,6 +77,9 @@ type
   public
     constructor create;
     destructor destroy; override;
+    function recompile_module(m: tmodule): ttask;
+    procedure update_circular_unit_groups;
+    procedure search_finished_scc(m: tmodule{$IFDEF DEBUG_PPU_CYCLES}; const Indent: string = ''{$ENDIF});
     { Find the task for module m }
     function findtask(m : tmodule; autocreate: boolean = false) : ttask;
     // Can we continue processing this module ? If not, firstwaiting contains first module that m is waiting for.
@@ -89,7 +89,7 @@ type
     { Continue processing this module. Return true if the module is done and can be removed. }
     function continue_module(m : tmodule): Boolean;
     { process the queue. Note that while processing the queue, elements will be added. }
-    procedure processqueue;
+    procedure processqueue(once:boolean=false);
     { add a module to the queue. If a module is already in the queue, we do not add it again. }
     procedure addmodule(m : tmodule);
     { write current scc and what is waiting for what }
@@ -110,6 +110,7 @@ procedure DoneTaskHandler;
 implementation
 
 uses
+      cthrpool,
   verbose, fppu, sysutils, cparallel,
   scanner, parser, pmodules, symbase;
 
@@ -418,8 +419,13 @@ begin
     tppumodule(m).reload;
     t.SaveState;
     tglobalstate.clear_state;
+    if thr_active then
+      set_current_module(nil);
     exit(false);
   end;
+  { an implementation is compiled without holding the lock }
+  if thr_number>0 then
+    thr_release;
   case m.state of
     ms_registered :
       tppumodule(m).loadppu(tppumodule(m).loadedfrommodule);
@@ -443,6 +449,12 @@ begin
   else
     InternalError(2024011801);
   end;
+  if thr_number>0 then
+    begin
+      { can still be held, see finish_compile_unit }
+      thr_release;
+      thr_lock;
+    end;
 
   if m.state = ms_moduleerror then
     exit(false);
@@ -481,6 +493,9 @@ begin
     { Not done, save state }
     t.SaveState;
   tglobalstate.clear_state;
+  { the next thread that works on this module opens its source again }
+  if thr_active then
+    set_current_module(nil);
 end;
 
 procedure ttask_handler.search_finished_scc(m: tmodule{$IFDEF DEBUG_PPU_CYCLES}; const Indent: string{$ENDIF});
@@ -1179,9 +1194,10 @@ begin
   {$ENDIF}
 end;
 
-procedure ttask_handler.processqueue;
+procedure ttask_handler.processqueue(once:boolean=false);
 
 var
+  first: boolean;
   firstwaiting, m, scc_root, best: tmodule;
   {$IFDEF DEBUG_CTASK}
   loopcnt: integer;
@@ -1193,7 +1209,11 @@ begin
   loopcnt:=0;
   {$ENDIF}
   scc_root:=nil;
+  first:=true;
   repeat
+    if once and not first then
+      exit;
+    first:=false;
     {$IFDEF DEBUG_CTASK}
     inc(loopcnt);
     writeln('CTASK: Iteration: ',loopcnt);

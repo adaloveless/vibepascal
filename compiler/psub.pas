@@ -126,6 +126,7 @@ interface
 implementation
 
     uses
+       cthrpool,
        sysutils,
        { common }
        cutils, cmsgs, cdynset, cparallel,
@@ -1733,6 +1734,29 @@ implementation
       end;
 
 
+    { gives the syms and defs of this unit that are used by an inline routine their
+      number. Another thread can inline the routine before this unit is written }
+    function register_node(var n: tnode; arg: pointer): foreachnoderesult;
+
+      function own_table(st:tsymtable):boolean;
+        begin
+          result:=assigned(st) and
+            (st.symtabletype in [globalsymtable,staticsymtable]) and
+            (st.moduleid=current_module.moduleid);
+        end;
+
+      begin
+        result:=fen_false;
+        if assigned(n.resultdef) and own_table(n.resultdef.owner) and
+           not tstoreddef(n.resultdef).is_registered then
+          tstoreddef(n.resultdef).register_def;
+        if (n.nodetype=loadn) and assigned(tloadnode(n).symtableentry) and
+           own_table(tloadnode(n).symtableentry.owner) and
+           not tstoredsym(tloadnode(n).symtableentry).is_registered then
+          tstoredsym(tloadnode(n).symtableentry).register_sym;
+      end;
+
+
     procedure tcgprocinfo.convert_captured_syms;
       var
         hpi : tcgprocinfo;
@@ -1761,6 +1785,8 @@ implementation
        begin
         new(procdef.inlininginfo);
         procdef.inlininginfo^.code:=code.getcopy;
+        if thr_active then
+          foreachnodestatic(procdef.inlininginfo^.code,@register_node,nil);
         procdef.inlininginfo^.flags:=flags;
         { The blocknode needs to set an exit label }
         if procdef.inlininginfo^.code.nodetype=blockn then
@@ -1768,6 +1794,7 @@ implementation
         procdef.has_inlininginfo:=true;
         export_local_ref_syms;
         export_local_ref_defs;
+        procdef.body_ready:=true;
        end;
 
     procedure searchthreadvar(p: TObject; arg: pointer);
@@ -3234,11 +3261,11 @@ implementation
       }
 
       var
-        oldfailtokenmode : tmodeswitches;
+        oldfail_is_keyword : boolean;
         isnestedproc     : boolean;
       begin
         Message1(parser_d_procedure_start,pd.fullprocname(false));
-        oldfailtokenmode:=[];
+        oldfail_is_keyword:=false;
 
         if can_skip_body(pd) then
           begin
@@ -3285,15 +3312,15 @@ implementation
         { set _FAIL as keyword if constructor }
         if (pd.proctypeoption=potype_constructor) then
          begin
-           oldfailtokenmode:=tokeninfo^[_FAIL].keyword;
-           tokeninfo^[_FAIL].keyword:=alllanguagemodes;
+           oldfail_is_keyword:=fail_is_keyword;
+           fail_is_keyword:=true;
          end;
 
         tcgprocinfo(current_procinfo).parse_body;
 
         { reset _FAIL as _SELF normal }
         if (pd.proctypeoption=potype_constructor) then
-          tokeninfo^[_FAIL].keyword:=oldfailtokenmode;
+          fail_is_keyword:=oldfail_is_keyword;
 
         { When it's a nested procedure then defer the code generation,
           when back at normal function level then generate the code
@@ -3313,6 +3340,8 @@ implementation
                 tcgprocinfo(current_procinfo).generate_code_tree;
               end;
           end;
+
+        pd.body_ready:=true;
 
         { release procinfo }
         if tprocinfo(current_module.procinfo)<>current_procinfo then

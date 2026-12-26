@@ -237,6 +237,24 @@ interface
         { -j worker: number of defs/syms when the interface was done, -1=not compiled here }
         parallel_defcount,
         parallel_symcount    : longint;
+        { multi-threaded compilation: }
+        thr_seq              : longint;  { order in which implementations start, 0=not yet }
+        thr_debuginfo,                   { compiled with debug info }
+        thr_wanted,                      { another unit waits for something of this one }
+        thr_running,                     { a thread is compiling the implementation }
+        thr_parsed,                      { all bodies have been parsed }
+        thr_names_can_change : boolean;  { the implementation can contain external/alias names }
+        thr_size             : longint;   { of the source, big units start first }
+        { flags of classes that belong to the module that is being compiled }
+        thr_objflags         : THashSet;
+        thr_scanned          : boolean;   { thr_names and thr_inline_names are valid }
+        thr_inline_names,                 { routines that are declared inline in the implementation only }
+        thr_names            : TFPHashList; { routines that can get another name, nil=all }
+        thr_dbgsyms          : THashSet;  { syms whose debug info this module has written }
+        thr_dbgstates        : THashSet;  { dbg_state of the defs used by this module }
+        thr_can_wait_for,
+        thr_waits_added,                 { units that were added to waitingforunit }
+        thr_cannot_wait_for  : TFPList;  { units known not to depend on this one, and those that do and started later }
         used_units           : tlinkedlist; { list of tused_unit }
         dependent_units      : tlinkedlist;
 
@@ -361,7 +379,9 @@ interface
 
     var
        main_module       : tmodule;     { Main module of the program }
+     threadvar
        current_module    : tmodule;     { Current module which is compiled or loaded }
+     var
        usedunits         : tlinkedlist; { Used units for this program }
        loaded_units      : tlinkedlist; { All loaded units, excluding main_module }
        unloaded_units    : tlinkedlist; { Units removed from loaded_units, to be freed }
@@ -380,6 +400,7 @@ interface
 implementation
 
     uses
+      cthrpool,
       SysUtils,globals,
       verbose,systems,
       scanner,dbgbase,
@@ -633,8 +654,11 @@ implementation
         old_mod_cnt:=length(all_modules);
         if moduleid>=old_mod_cnt then
           begin
-            if old_mod_cnt<32 then
-              new_mod_cnt:=32
+            { other threads may read this array, so it should not move }
+            if thr_active then
+              internalerror(2026122601);
+            if old_mod_cnt<16384 then
+              new_mod_cnt:=16384
             else
               new_mod_cnt:=old_mod_cnt*2;
             setlength(all_modules,new_mod_cnt);
@@ -675,6 +699,9 @@ implementation
         parallel_unusable:=false;
         parallel_defcount:=-1;
         parallel_symcount:=-1;
+        thr_can_wait_for:=TFPList.Create;
+        thr_cannot_wait_for:=TFPList.Create;
+        thr_waits_added:=TFPList.Create;
         crc:=0;
         interface_crc:=0;
         indirect_crc:=0;
@@ -749,6 +776,14 @@ implementation
         i : longint;
         current_debuginfo_reset : boolean;
       begin
+        FreeAndNil(thr_can_wait_for);
+        FreeAndNil(thr_cannot_wait_for);
+        FreeAndNil(thr_waits_added);
+        FreeAndNil(thr_dbgstates);
+        FreeAndNil(thr_dbgsyms);
+        FreeAndNil(thr_names);
+        FreeAndNil(thr_objflags);
+        FreeAndNil(thr_inline_names);
         unitmap:=nil;
         if assigned(derefmap) then
           begin
@@ -1102,6 +1137,21 @@ implementation
         parallel_foreign:=false;
         parallel_unusable:=false;
         parallel_defcount:=-1;
+        thr_seq:=0;
+        thr_parsed:=false;
+        thr_names_can_change:=false;
+        thr_scanned:=false;
+        FreeAndNil(thr_objflags);
+        FreeAndNil(thr_inline_names);
+        FreeAndNil(thr_names);
+        if assigned(thr_can_wait_for) then
+          thr_can_wait_for.Clear;
+        if assigned(thr_cannot_wait_for) then
+          thr_cannot_wait_for.Clear;
+        if assigned(thr_waits_added) then
+          thr_waits_added.Clear;
+        FreeAndNil(thr_dbgstates);
+        FreeAndNil(thr_dbgsyms);
         parallel_symcount:=-1;
         crc:=0;
         interface_crc:=0;
@@ -1414,9 +1464,10 @@ implementation
           Internalerror(2026022622);
         end;
 
-        if (sym.SymId>=module.symlist.Count) then
+        { the list can be extended by another thread at this moment }
+        if not thr_active and (sym.SymId>=module.symlist.Count) then
           Internalerror(2026022617);
-        if sym<>TSymEntry(module.symlist[sym.SymId]) then
+        if not thr_active and (sym<>TSymEntry(module.symlist[sym.SymId])) then
         begin
           writeln('tmodule.addimportedsym ',modulename^,' ',statestr,' ',Sym.RealName,' ',Sym.SymId,' MISMATCH');
           Internalerror(2026022611);
@@ -1538,6 +1589,8 @@ implementation
         hp  : tmodule;
         i   : longint;
       begin
+        { the main thread adds units }
+        thr_lock;
         { Extend unitmap }
         oldmapsize:=unitmapsize;
         unitmapsize:=loaded_units.count+1;
@@ -1549,7 +1602,11 @@ implementation
         setlength(derefmap,derefmapsize);
         { Add all units to unitmap }
         hp:=tmodule(loaded_units.first);
-        if hp=nil then exit;
+        if hp=nil then
+          begin
+            thr_unlock;
+            exit;
+          end;
         i:=hp.moduleid;
         while assigned(hp) do
           begin
@@ -1570,6 +1627,7 @@ implementation
             inc(i);
             hp:=tmodule(hp.next);
           end;
+        thr_unlock;
       end;
 
 
@@ -1640,7 +1698,13 @@ implementation
                 if (unitmap[pu.u.moduleid].refs=0) and
                    pu.in_uses and
                    ((pu.u.moduleflags * [mf_init,mf_finalize])=[]) then
-                  CGMessagePos2(pu.unitsym.fileinfo,sym_n_unit_not_used,pu.u.realmodulename^,realmodulename^);
+                  begin
+                    { another thread can still find an initialization section }
+                    if thr_active then
+                      thr_msg_no_init:=pu.u;
+                    CGMessagePos2(pu.unitsym.fileinfo,sym_n_unit_not_used,pu.u.realmodulename^,realmodulename^);
+                    thr_msg_no_init:=nil;
+                  end;
               end;
             pu:=tused_unit(pu.next);
           end;

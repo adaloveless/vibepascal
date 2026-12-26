@@ -517,7 +517,7 @@ implementation
                                  Helpers
  ****************************************************************************}
 
-    var
+    threadvar
       nodeppulist : TFPObjectList;
       nodeppuidx  : longint;
 

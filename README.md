@@ -29,29 +29,44 @@ This README documents the upstream FPC Unleashed feature set we inherit. Vibe Pa
 
 ### Multi-core compiling — `-j`
 
-`-j` compiles the units of a program with several processes at the same time:
+`-j` compiles the units of a program with several threads at the same time:
 
 ```
-fpc -B -j  myprog.pas     one process for each CPU, at most 8
-fpc -B -j4 myprog.pas     4 processes
+fpc -B -j  myprog.pas     one thread for each CPU, at most 8
+fpc -B -j4 myprog.pas     4 threads
 ```
 
-Measured on an 8 core machine: a Win64 program of 537 units went from 55 to 22
-seconds, the compiler itself from 11 to 4.3 seconds. Every process needs memory
-of its own, so use a lower number when memory is short.
+Measured on an 8 core machine:
+
+| Program                                      | without `-j` | `-j8` |
+|----------------------------------------------|-------------:|------:|
+| Win64 program, 505 units                     |         41 s |  14 s |
+| Lazarus IDE with all its packages, 959 units, `-gl` | 100 s |  30 s |
+| the compiler itself                          |         13 s |   4 s |
+
+All threads share one copy of every unit. A unit is started as soon as the
+interfaces it uses are done. The Lazarus IDE needed 2.7 GB of memory with `-j8`
+and 1.6 GB without `-j`.
 
 - Units that use each other in their implementation are no problem.
 - Error messages are the same as without `-j`: if anything goes wrong in one of
-  the processes, the program is compiled again with one process.
+  the threads, the program is compiled again without threads. So a build that
+  fails takes longer.
+- The number of threads makes no difference for the result: `-j2` and `-j16`
+  write the same .o and .ppu files. They can differ from those of a compile
+  without `-j`, for example in which calls between units that use each other are
+  inlined.
 - Without `-B` it only helps when several units have to be compiled.
-- Linking is done by one process, as before.
+- The main program is compiled, and everything is linked, by one thread.
 - `-j` is ignored with an external assembler, automatic inlining
   (`-OoAUTOINLINE`), whole program optimization and `-CX -XX` for targets
   that smartlink with libraries.
-- The .o files are equivalent but not byte for byte the same in every build.
-  Do not use `-j` if you need reproducible binaries.
+- A compiler that does not run on x86_64 Linux or Windows uses processes instead
+  of threads.
+- The Linux compiler needs glibc because of the threads.
 
-Implemented in `compiler/cparallel.pas`.
+Implemented in `compiler/cthrcomp.pas`, `cthrwait.pas` and `cthrpool.pas`; the
+version with processes in `compiler/cparallel.pas`.
 
 ### Compile-time string obfuscation — `Obfuscate()`
 

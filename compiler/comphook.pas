@@ -104,7 +104,7 @@ type
     constructor Create;
   end;
 
-var
+threadvar
   status : tcompilerstatus;
 
 { Default Functions }

@@ -85,7 +85,7 @@ interface
     { generate RTTI and init tables }
     procedure write_persistent_type_info(st:tsymtable;is_global:boolean);
 
-    var
+    threadvar
       RTTIWriter : TRTTIWriter;
 
 

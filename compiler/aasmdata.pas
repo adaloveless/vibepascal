@@ -261,6 +261,7 @@ interface
 
     var
       CAsmCFI : TAsmCFIClass;
+    threadvar
       current_asmdata : TAsmData;
 
 

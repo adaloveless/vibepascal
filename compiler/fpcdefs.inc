@@ -486,3 +486,8 @@
   {$define symansistr}
   {$define SUPPORT_GET_FRAME}
 {$endif}
+
+{ compile units with several threads: hosts on which this has been tested }
+{$if defined(cpux86_64) and (defined(linux) or defined(windows))}
+  {$define hasthreads}
+{$endif}

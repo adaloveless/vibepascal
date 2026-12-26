@@ -50,7 +50,7 @@ uses
 
        tflowcontrol = set of tenumflowcontrol;
 
-    var
+     threadvar
        flowcontrol : tflowcontrol;
 
 { produces the actual code }

@@ -488,8 +488,12 @@ type
          FMaxBlocksize  : longword;
          FFirstblock,
          FLastblock  : pdynamicblock;
+         FIsReader   : boolean;
          procedure grow;
        public
+         { second read position on the same data, the data must be complete }
+         function create_reader : tdynamicarray;
+         property is_reader : boolean read FIsReader;
          constructor Create(Ablocksize:longword);
          destructor  Destroy;override;
          procedure reset;
@@ -2747,10 +2751,25 @@ end;
       end;
 
 
+    function tdynamicarray.create_reader : tdynamicarray;
+      begin
+        result:=tdynamicarray(tdynamicarray.newinstance);
+        result.FIsReader:=true;
+        result.FPosn:=0;
+        result.FPosnblock:=FFirstblock;
+        result.FFirstblock:=FFirstblock;
+        result.FLastblock:=FLastblock;
+        result.FCurrBlockSize:=FCurrBlockSize;
+        result.FMaxBlockSize:=FMaxBlockSize;
+      end;
+
+
     destructor tdynamicarray.destroy;
       var
         hp : pdynamicblock;
       begin
+        if FIsReader then
+          exit;
         while assigned(FFirstblock) do
          begin
            hp:=FFirstblock;

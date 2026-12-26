@@ -759,6 +759,10 @@ procedure donetokens;
 procedure create_tokenidx;
 
 
+threadvar
+  { true while the body of a constructor is parsed: fail is a keyword }
+  fail_is_keyword : boolean;
+
 implementation
 
 procedure create_tokenidx;
