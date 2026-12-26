@@ -54,7 +54,7 @@ implementation
        pkgutil,
        wpobase,
        scanner,pbase,pexpr,psystem,psub,pgenutil,pparautl,ncgvmt,ncgrtti,
-       cpuinfo;
+       cpuinfo,cparallel;
 
 
     procedure create_objectfile(curr : tmodule);
@@ -1170,6 +1170,12 @@ type
 
         set_current_module(curr);
 
+        if parallel_worker then
+          begin
+            curr.parallel_owned:=parallel_claim(curr.modulename^);
+            curr.parallel_foreign:=not curr.parallel_owned;
+          end;
+
         { We get here only after used modules were loaded }
         connect_loaded_units(curr,curr.globalsymtable);
 
@@ -1307,6 +1313,11 @@ type
         {$ENDIF}
         if Errorcount=0 then
           tppumodule(curr).getppucrc;
+        if parallel_worker then
+          begin
+            curr.parallel_defcount:=curr.deflist.count;
+            curr.parallel_symcount:=curr.symlist.count;
+          end;
         curr.in_interface:=false;
         curr.interface_compiled:=true;
 
@@ -1570,6 +1581,37 @@ type
          finalize_procinfo:=finishstate.finalize_procinfo;
          init_procinfo:=finishstate.init_procinfo;
 
+         if module.parallel_foreign then
+           begin
+             { another -j worker compiles this unit, only the symbols are needed }
+             if assigned(init_procinfo) then
+               begin
+                 release_proc_symbol(init_procinfo.procdef);
+                 release_main_proc(module,init_procinfo);
+               end;
+             if assigned(finalize_procinfo) then
+               begin
+                 release_proc_symbol(finalize_procinfo.procdef);
+                 release_main_proc(module,finalize_procinfo);
+               end;
+             symtablestack.pop(module.localsymtable);
+             symtablestack.pop(module.globalsymtable);
+             consume_last_dot;
+             module.remove_all_waitsforthisunit;
+             module.crc_final:=true;
+             { circular units must finish together, just like below }
+             if (module.find_used_unit_compiling<>nil) or
+                tppumodule(module).dependent_module_has_our_crc then
+               begin
+                 module.state:=ms_compiled_waitcrc;
+                 set_current_module(old_module);
+                 exit(false);
+               end;
+             set_current_module(old_module);
+             result:=finish_unit(module);
+             exit;
+           end;
+
          { Generate specializations of objectdefs methods }
          generate_specialization_procs;
 
@@ -1823,7 +1865,10 @@ type
         store_crc:=module.crc;
 {$endif EXTDEBUG}
         if result then
-          tppumodule(module).writeppu;
+          if module.parallel_foreign then
+            tppumodule(module).update_used_checksums
+          else
+            tppumodule(module).writeppu;
 
         if not(cs_compilesystem in current_settings.moduleswitches) then
           begin
@@ -1839,7 +1884,8 @@ type
 {$endif EXTDEBUG}
 
         { release unregistered defs/syms from the localsymtable }
-        free_unregistered_localsymtable_elements(module);
+        if not module.parallel_foreign then
+          free_unregistered_localsymtable_elements(module);
         { release local symtables that are not needed anymore }
         free_localsymtables(module.globalsymtable);
         free_localsymtables(module.localsymtable);

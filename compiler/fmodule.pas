@@ -169,6 +169,9 @@ interface
         interface_only: boolean; { interface-only macpas unit; flag does not need saving/restoring to ppu }
         mainfilepos   : tfileposinfo;
         recompile_reason : trecompile_reason;  { the reason why the unit should be recompiled }
+        parallel_owned,    { -j worker: this process writes the .o/.ppu }
+        parallel_foreign,  { -j worker: another process compiles this unit }
+        parallel_unusable, { -j worker: .ppu refers to things only this process knows }
         crc_final: boolean;
         crc,                       { valid when crc_final=true }
         interface_crc,             { valid when interface_compiled=true }
@@ -231,6 +234,9 @@ interface
         mainname      : pshortstring; { alternate name for "main" procedure }
         package       : tpackage;
 
+        { -j worker: number of defs/syms when the interface was done, -1=not compiled here }
+        parallel_defcount,
+        parallel_symcount    : longint;
         used_units           : tlinkedlist; { list of tused_unit }
         dependent_units      : tlinkedlist;
 
@@ -664,6 +670,11 @@ implementation
         mainname:=nil;
         FImportLibraryList:=TFPHashObjectList.Create(true);
         crc_final:=false;
+        parallel_owned:=false;
+        parallel_foreign:=false;
+        parallel_unusable:=false;
+        parallel_defcount:=-1;
+        parallel_symcount:=-1;
         crc:=0;
         interface_crc:=0;
         indirect_crc:=0;
@@ -1087,6 +1098,11 @@ implementation
         moduleoptions:=[];
         is_dbginfo_written:=false;
         crc_final:=false;
+        parallel_owned:=false;
+        parallel_foreign:=false;
+        parallel_unusable:=false;
+        parallel_defcount:=-1;
+        parallel_symcount:=-1;
         crc:=0;
         interface_crc:=0;
         indirect_crc:=0;

@@ -162,6 +162,7 @@ implementation
 uses
   finput,
   fppu,
+  cparallel,
   aasmcpu;
 
 {$if defined(MEMDEBUG)}
@@ -304,6 +305,8 @@ begin
        else
   {$endif PREPROCWRITE}
          begin
+         if parallel_jobs<>0 then
+           parallel_run_workers;
          m:=tppumodule.create(Nil,'',inputfilepath+inputfilename,false);
          m.state:=ms_compile;
          m.is_initial:=true;
@@ -312,6 +315,9 @@ begin
          main_module:=m;
          task_handler.addmodule(m);
          task_handler.processqueue;
+         { a -j worker gets here if a unit is compiled instead of a program }
+         if parallel_worker then
+           parallel_worker_done;
          end;
 
 

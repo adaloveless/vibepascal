@@ -238,13 +238,18 @@ interface
     function  FindUnitSymtable(st:TSymtable):TSymtable;
 
 
+    { -j worker: the id of something from the implementation of a unit is only
+      valid in the process that compiles that unit }
+    function parallel_private_id(s:TObject;moduleid:longint):boolean;
+
 implementation
 
     uses
        SysUtils,
        crefs,
        verbose,
-       fmodule
+       fmodule,
+       cparallel
        ;
 
 {****************************************************************************
@@ -924,6 +929,19 @@ implementation
       end;
 
 
+    function parallel_private_id(s:TObject;moduleid:longint):boolean;
+      var
+        m : tmodule;
+      begin
+        result:=false;
+        m:=get_module(moduleid);
+        if not assigned(m) or m.parallel_owned or (m.parallel_defcount<0) then
+          exit;
+        result:=((s is tsym) and (tsym(s).symid>=m.parallel_symcount)) or
+                ((s is tdef) and (tdef(s).defid>=m.parallel_defcount));
+      end;
+
+
     procedure tderef.build(s:TObject);
 
        procedure do_internal_error(i : integer);noreturn;
@@ -1011,6 +1029,8 @@ implementation
                    { register that the unit is needed for resolving }
                    data[len]:=ord(deref_unit);
                    idx:=current_module.derefidx_unit(st.moduleid);
+                   if parallel_worker and parallel_private_id(s,st.moduleid) then
+                     current_module.parallel_unusable:=true;
                    unaligned(PUint16(@data[len+1{..len+2}])^):=NtoBE(uint16(idx));
                    inc(len,3);
                  end;

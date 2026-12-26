@@ -128,7 +128,7 @@ implementation
     uses
        sysutils,
        { common }
-       cutils, cmsgs, cdynset,
+       cutils, cmsgs, cdynset, cparallel,
        { global }
        globtype,tokens,verbose,comphook,constexp,
        systems,cpubase,aasmbase,aasmtai,
@@ -2782,6 +2782,451 @@ implementation
       end;
 
 
+{*****************************************************************************
+                      Skipping bodies (-j workers)
+*****************************************************************************}
+
+    { These routines walk over the tokens of a procedure body without parsing
+      it. They only need to know how the constructs of the language are nested.
+      Everything they get wrong ends in a syntax error in this worker, and then
+      the parent process compiles everything itself. }
+
+    procedure skip_statement;forward;
+    procedure skip_block;forward;
+
+    procedure skip_token;inline;
+      begin
+        consume(current_scanner.token);
+      end;
+
+
+    { errors are not shown while skipping, so stop at once }
+    procedure skip_expect(t:ttoken);
+      begin
+        if (current_scanner.token<>t) and (current_scanner.idtoken<>t) then
+          parallel_worker_failed;
+        consume(t);
+      end;
+
+
+    procedure skip_eof_check;
+      begin
+        if current_scanner.token=_EOF then
+          parallel_worker_failed;
+      end;
+
+
+    procedure skip_asm;
+      var
+        s : string;
+        quote : char;
+      begin
+        { the current token is _ASM, continue with the characters after it }
+        repeat
+          case current_scanner.c of
+            #26 :
+              current_scanner.asmgetchar;
+            #10,#13 :
+              begin
+                current_scanner.linebreak;
+                current_scanner.asmgetchar;
+              end;
+            '{' :
+              current_scanner.skipcomment(true);
+            '/' :
+              begin
+                current_scanner.asmgetchar;
+                if current_scanner.c='/' then
+                  current_scanner.skipdelphicomment;
+              end;
+            '(' :
+              begin
+                current_scanner.asmgetchar;
+                if current_scanner.c='*' then
+                  current_scanner.skipoldtpcomment(true);
+              end;
+            '''','"' :
+              begin
+                quote:=current_scanner.c;
+                repeat
+                  current_scanner.asmgetchar;
+                until current_scanner.c in [quote,#10,#13,#26];
+                if current_scanner.c=quote then
+                  current_scanner.asmgetchar;
+              end;
+            'A'..'Z','a'..'z','0'..'9','_','@','$','.','%' :
+              begin
+                s:='';
+                repeat
+                  s:=s+upcase(current_scanner.c);
+                  current_scanner.asmgetchar;
+                until not(current_scanner.c in ['A'..'Z','a'..'z','0'..'9','_','@','$','.','%']);
+                if s='END' then
+                  break;
+              end;
+            else
+              current_scanner.asmgetchar;
+          end;
+        until false;
+        skip_expect(_ASM);
+        { register list }
+        if try_to_consume(_LECKKLAMMER) then
+          begin
+            while current_scanner.token<>_RECKKLAMMER do
+              begin
+                skip_eof_check;
+                skip_token;
+              end;
+            skip_token;
+          end;
+      end;
+
+
+    procedure skip_until(t:ttoken);
+      { statements until t, also used for case and match where labels are
+        mixed with statements }
+      begin
+        while current_scanner.token<>t do
+          begin
+            skip_eof_check;
+            case current_scanner.token of
+              _SEMICOLON,_COLON,_COMMA,_ELSE,_OTHERWISE,_OF,_POINTPOINT:
+                skip_token;
+              _END,_UNTIL,_EXCEPT,_FINALLY,_THEN,_DO,
+              _RKLAMMER,_RECKKLAMMER:
+                begin
+                  { not understood }
+                  skip_expect(t);
+                  exit;
+                end;
+              else
+                skip_statement;
+            end;
+          end;
+      end;
+
+
+    { colon_ends: a colon is not part of the expression }
+    procedure skip_expr(colon_ends:boolean);
+      var
+        t : ttoken;
+      begin
+        repeat
+          skip_eof_check;
+          case current_scanner.token of
+            _SEMICOLON,_ELSE,_OTHERWISE,_END,_THEN,_OF,_DO,_UNTIL,_EXCEPT,_FINALLY,
+            _RKLAMMER,_RECKKLAMMER,_TO,_DOWNTO:
+              exit;
+            _COLON:
+              if colon_ends then
+                exit
+              else
+                skip_token;
+            _LKLAMMER,_LECKKLAMMER:
+              begin
+                if current_scanner.token=_LKLAMMER then
+                  t:=_RKLAMMER
+                else
+                  t:=_RECKKLAMMER;
+                skip_token;
+                while current_scanner.token<>t do
+                  begin
+                    skip_expr(false);
+                    { e.g. a record constant or an inline type }
+                    if (current_scanner.token<>t) then
+                      if current_scanner.token in [_SEMICOLON,_OF,_TO,_ELSE] then
+                        skip_token
+                      else
+                        begin
+                          skip_expect(t);
+                          exit;
+                        end;
+                  end;
+                skip_token;
+              end;
+            _BEGIN,_ASM,_REPEAT,_WHILE,_FOR,_WITH,_MATCH:
+              skip_statement;
+            _IF:
+              begin
+                skip_token;
+                skip_expr(false);
+                skip_expect(_THEN);
+                skip_expr(colon_ends);
+                skip_expect(_ELSE);
+                skip_expr(colon_ends);
+              end;
+            _CASE:
+              begin
+                skip_token;
+                skip_expr(false);
+                skip_expect(_OF);
+                repeat
+                  { labels and value }
+                  skip_expr(false);
+                  if try_to_consume(_SEMICOLON) then
+                    ;
+                  if try_to_consume(_ELSE) or try_to_consume(_OTHERWISE) then
+                    begin
+                      { terminates the expression, there is no end }
+                      skip_expr(colon_ends);
+                      break;
+                    end;
+                  if try_to_consume(_END) then
+                    break;
+                  if current_scanner.token in [_THEN,_OF,_DO,_UNTIL,_EXCEPT,_FINALLY,
+                      _RKLAMMER,_RECKKLAMMER,_TO,_DOWNTO] then
+                    begin
+                      skip_expect(_END);
+                      exit;
+                    end;
+                  skip_eof_check;
+                until false;
+              end;
+            _TRY:
+              begin
+                skip_token;
+                skip_expr(false);
+                if try_to_consume(_SEMICOLON) then
+                  ;
+                skip_expect(_EXCEPT);
+                if current_scanner.idtoken=_ON then
+                  begin
+                    while try_to_consume(_ON) do
+                      begin
+                        skip_expr(false);
+                        skip_expect(_DO);
+                        skip_expr(false);
+                        while try_to_consume(_SEMICOLON) do
+                          ;
+                      end;
+                    skip_expect(_ELSE);
+                  end;
+                skip_expr(colon_ends);
+              end;
+            _FUNCTION,_PROCEDURE:
+              begin
+                { anonymous function }
+                skip_token;
+                if current_scanner.token=_LKLAMMER then
+                  begin
+                    skip_token;
+                    while current_scanner.token<>_RKLAMMER do
+                      begin
+                        skip_eof_check;
+                        skip_token;
+                      end;
+                    skip_token;
+                  end;
+                skip_block;
+              end;
+            else
+              skip_token;
+          end;
+        until false;
+      end;
+
+
+    procedure skip_statement;
+      begin
+        case current_scanner.token of
+          _BEGIN:
+            begin
+              skip_token;
+              skip_until(_END);
+              skip_expect(_END);
+            end;
+          _ASM:
+            skip_asm;
+          _CASE:
+            begin
+              skip_token;
+              skip_expr(false);
+              skip_expect(_OF);
+              skip_until(_END);
+              skip_expect(_END);
+            end;
+          _MATCH:
+            begin
+              skip_token;
+              skip_until(_END);
+              skip_expect(_END);
+            end;
+          _TRY:
+            begin
+              skip_token;
+              while not(current_scanner.token in [_EXCEPT,_FINALLY]) do
+                begin
+                  skip_eof_check;
+                  if current_scanner.token in [_END,_UNTIL,_ELSE] then
+                    begin
+                      skip_expect(_EXCEPT);
+                      exit;
+                    end;
+                  if current_scanner.token in [_SEMICOLON,_COLON,_COMMA] then
+                    skip_token
+                  else
+                    skip_statement;
+                end;
+              skip_token;
+              skip_until(_END);
+              skip_expect(_END);
+            end;
+          _REPEAT:
+            begin
+              skip_token;
+              skip_until(_UNTIL);
+              skip_expect(_UNTIL);
+              skip_expr(true);
+            end;
+          _IF:
+            begin
+              skip_token;
+              skip_expr(false);
+              skip_expect(_THEN);
+              if not(current_scanner.token in [_ELSE,_SEMICOLON,_END,_UNTIL,_EXCEPT,_FINALLY]) then
+                skip_statement;
+              if try_to_consume(_ELSE) then
+                if not(current_scanner.token in [_ELSE,_SEMICOLON,_END,_UNTIL,_EXCEPT,_FINALLY]) then
+                  skip_statement;
+            end;
+          _WHILE,_FOR,_WITH:
+            begin
+              skip_token;
+              repeat
+                skip_expr(false);
+              until not(try_to_consume(_TO) or try_to_consume(_DOWNTO));
+              skip_expect(_DO);
+              if not(current_scanner.token in [_ELSE,_SEMICOLON,_END,_UNTIL,_EXCEPT,_FINALLY]) then
+                skip_statement;
+            end;
+          else
+           if current_scanner.idtoken=_ON then
+            begin
+              { "on e : exception do" in an except block }
+              skip_token;
+              skip_expr(false);
+              { it can also be the name of something }
+              if try_to_consume(_DO) then
+                if not(current_scanner.token in [_ELSE,_SEMICOLON,_END]) then
+                  skip_statement;
+            end
+           else
+            begin
+              skip_expr(true);
+              { a token that cannot start a statement }
+              if current_scanner.token in [_TO,_DOWNTO] then
+                skip_token;
+            end;
+        end;
+      end;
+
+
+    procedure skip_record;
+      { after the word record, until the end }
+      begin
+        while current_scanner.token<>_END do
+          begin
+            skip_eof_check;
+            if try_to_consume(_RECORD) then
+              skip_record
+            else
+              skip_token;
+          end;
+        skip_token;
+      end;
+
+
+    procedure skip_block;
+      { declarations and begin..end }
+      var
+        prev : ttoken;
+        parens : longint;
+        nobody : boolean;
+      begin
+        prev:=_SEMICOLON;
+        while not(current_scanner.token in [_BEGIN,_ASM]) do
+          begin
+            skip_eof_check;
+            case current_scanner.token of
+              _RECORD:
+                begin
+                  skip_token;
+                  skip_record;
+                  prev:=_END;
+                end;
+              _OBJECT:
+                begin
+                  skip_token;
+                  { otherwise "procedure of object" }
+                  if prev=_EQ then
+                    skip_record;
+                  prev:=_END;
+                end;
+              _PROCEDURE,_FUNCTION,_OPERATOR:
+                begin
+                  if prev<>_SEMICOLON then
+                    begin
+                      { procedural type }
+                      prev:=current_scanner.token;
+                      skip_token;
+                      continue;
+                    end;
+                  { nested procedure, header first }
+                  parens:=0;
+                  while (current_scanner.token<>_SEMICOLON) or (parens>0) do
+                    begin
+                      skip_eof_check;
+                      if current_scanner.token=_LKLAMMER then
+                        inc(parens)
+                      else if current_scanner.token=_RKLAMMER then
+                        dec(parens);
+                      skip_token;
+                    end;
+                  skip_token;
+                  { directives }
+                  nobody:=false;
+                  while current_scanner.token in [_ID,_INLINE] do
+                    begin
+                      if (current_scanner.token=_ID) and
+                         ((current_scanner.pattern='FORWARD') or (current_scanner.pattern='EXTERNAL')) then
+                        nobody:=true;
+                      while current_scanner.token<>_SEMICOLON do
+                        begin
+                          skip_eof_check;
+                          skip_token;
+                        end;
+                      skip_token;
+                    end;
+                  if not nobody then
+                    begin
+                      skip_block;
+                      skip_expect(_SEMICOLON);
+                    end;
+                  prev:=_SEMICOLON;
+                end;
+              else
+                begin
+                  prev:=current_scanner.token;
+                  skip_token;
+                end;
+            end;
+          end;
+        skip_statement;
+      end;
+
+
+    function can_skip_body(pd:tprocdef):boolean;
+      begin
+        result:=current_module.parallel_foreign and
+          (pd.parast.symtablelevel<=normal_function_level) and
+          (pd.procoptions*[po_inline,po_anonymous]=[]) and
+          (pd.defoptions*[df_generic,df_specialization]=[]) and
+          not pd.is_specialization and
+          not(assigned(pd.struct) and
+              (pd.struct.defoptions*[df_generic,df_specialization]<>[]));
+      end;
+
+
     procedure read_proc_body(old_current_procinfo:tprocinfo;pd:tprocdef);
       {
         Parses the procedure directives, then parses the procedure body, then
@@ -2794,6 +3239,16 @@ implementation
       begin
         Message1(parser_d_procedure_start,pd.fullprocname(false));
         oldfailtokenmode:=[];
+
+        if can_skip_body(pd) then
+          begin
+            pd.forwarddef:=false;
+            quiet_comments:=true;
+            skip_block;
+            quiet_comments:=false;
+            consume(_SEMICOLON);
+            exit;
+          end;
 
         { create a new procedure }
         current_procinfo:=cprocinfo.create(old_current_procinfo);
@@ -2845,7 +3300,9 @@ implementation
           for all deferred nested procedures and the current procedure }
         if not isnestedproc then
           begin
-            if not(df_generic in current_procinfo.procdef.defoptions) then
+            if not(df_generic in current_procinfo.procdef.defoptions) and
+               { the code for this unit is generated by another -j worker }
+               not current_module.parallel_foreign then
               begin
                 { also generate the bodies for all previously done
                   specializations so that we might inline them }

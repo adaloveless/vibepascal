@@ -110,7 +110,7 @@ procedure DoneTaskHandler;
 implementation
 
 uses
-  verbose, fppu, sysutils,
+  verbose, fppu, sysutils, cparallel,
   scanner, parser, pmodules, symbase;
 
 procedure InitTaskHandler;
@@ -1265,6 +1265,10 @@ begin
       end;
 
     {$IF defined(DEBUG_CTASK) or defined(Debug_FreeParseMem)}Writeln('CTASK: continuing ',best.ToString,' state=',best.statestr,' total-units=',loaded_units.Count,' tasks=',taskcount);{$ENDIF}
+    { everything a -j worker has to do is done when only the program is left }
+    if parallel_worker and best.is_initial and (best.state=ms_compiling_wait) then
+      parallel_worker_done;
+
     if continue_module(best) then
       // done
     else if best.state=ms_moduleerror then

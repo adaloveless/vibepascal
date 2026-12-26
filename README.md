@@ -27,6 +27,32 @@ Some notable features:
 
 This README documents the upstream FPC Unleashed feature set we inherit. Vibe Pascal extends this with defensive PPU loader hardening, inline-variable type inference for anonymous procedures, recursive-inline expansion depth caps, and Win64 dist tarballs with `fpcres` + utilities pre-built.
 
+### Multi-core compiling — `-j`
+
+`-j` compiles the units of a program with several processes at the same time:
+
+```
+fpc -B -j  myprog.pas     one process for each CPU, at most 8
+fpc -B -j4 myprog.pas     4 processes
+```
+
+Measured on an 8 core machine: a Win64 program of 537 units went from 55 to 22
+seconds, the compiler itself from 11 to 4.3 seconds. Every process needs memory
+of its own, so use a lower number when memory is short.
+
+- Units that use each other in their implementation are no problem.
+- Error messages are the same as without `-j`: if anything goes wrong in one of
+  the processes, the program is compiled again with one process.
+- Without `-B` it only helps when several units have to be compiled.
+- Linking is done by one process, as before.
+- `-j` is ignored with an external assembler, automatic inlining
+  (`-OoAUTOINLINE`), whole program optimization and `-CX -XX` for targets
+  that smartlink with libraries.
+- The .o files are equivalent but not byte for byte the same in every build.
+  Do not use `-j` if you need reproducible binaries.
+
+Implemented in `compiler/cparallel.pas`.
+
 ### Compile-time string obfuscation — `Obfuscate()`
 
 `Obfuscate(const s)` is a Vibe Pascal compiler intrinsic that scrambles a

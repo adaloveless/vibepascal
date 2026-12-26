@@ -49,6 +49,8 @@ interface
 
     var
       msgfilename : string = '';
+      { suppress everything except fatal errors, used while skipping code }
+      quiet_comments : boolean = false;
 
     procedure SetRedirectFile(const fn:string);
     function  SetVerbosity(const s:TCmdStr):boolean;
@@ -604,6 +606,8 @@ implementation
         dostop : boolean;
       begin
         dostop:=((l and V_Fatal)<>0);
+        if quiet_comments and not dostop then
+          exit;
         if ((l and V_Error)<>0) or
            ((l and V_Fatal)<>0) or
            (status.errorwarning and ((l and V_Warning)<>0)) or
@@ -659,6 +663,9 @@ implementation
         st      : tmsgstate;
         ch      : char;
       begin
+      { while skipping a body only fatal errors count }
+        if quiet_comments and (pos('F',upcase(copy(s,1,pos('_',s))))=0) then
+          exit;
       {Reset}
         dostop:=false;
         doqueue:=false;

@@ -79,6 +79,7 @@ interface
           function dependent_module_has_our_crc: boolean;
           function dependent_module_crc_mismatch: boolean;
           procedure writeppu;
+          procedure update_used_checksums;
           function loadppu(from_module : tmodule) : boolean;
           function get_check_uses(out check_impl_uses, check_crc: boolean): boolean;
           function continueloadppu : boolean;
@@ -156,6 +157,7 @@ interface
 implementation
 
 uses
+  cparallel,
   SysUtils,
   cfileutl,
   systems,version,options,
@@ -843,6 +845,10 @@ var
         for i:=0 to unitimportsyms.count-1 do
           begin
             importsym:=tunitimportsym(unitimportsyms[i]);
+            { This list is only used to create packages. Private symbols of other
+              units get here by inlining, don't make the .ppu unusable for them }
+            if parallel_worker and parallel_private_id(importsym.sym,importsym.module.moduleid) then
+              continue;
             new(deref);
             deref^.build(importsym.sym);
             unitimportsymsderefs.add(deref);
@@ -929,6 +935,22 @@ var
          end;
         ppufile.writeentry(ibsourcefiles);
         ppufile.do_crc:=oldcrc;
+      end;
+
+
+    procedure tppumodule.update_used_checksums;
+      { what writeusedunit does for a module whose .ppu is not written }
+      var
+        hp : tused_unit;
+      begin
+        hp:=tused_unit(used_units.first);
+        while assigned(hp) do
+          begin
+            hp.checksum:=hp.u.crc;
+            hp.interface_checksum:=hp.u.interface_crc;
+            hp.indirect_checksum:=hp.u.indirect_crc;
+            hp:=tused_unit(hp.next);
+          end;
       end;
 
 
@@ -1786,7 +1808,7 @@ var
            headerflags:=headerflags or uf_fpu_emulation;
 {$endif cpufpemu}
          { create new ppufile }
-         ppufile:=tcompilerppufile.create(ppufilename);
+         ppufile:=tcompilerppufile.create(parallel_ppuname(ppufilename));
          if not ppufile.createfile then
           Message(unit_f_ppu_cannot_write);
 
@@ -2004,6 +2026,8 @@ var
 {$endif Test_Double_checksum_write}
 
          discardppu;
+         if parallel_worker then
+           parallel_publish(modulename^,ppufilename,crc,interface_crc,not parallel_unusable);
       end;
 
 

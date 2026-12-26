@@ -98,6 +98,7 @@ Type
     procedure Interpret_H_l(more: TCmdStr);
     procedure Interpret_I_l(more: TCmdStr);
     procedure Interpret_I_U(more: TCmdStr; ispara: boolean);
+    procedure Interpret_J_l(opt, more: TCmdStr);
     procedure Interpret_K_l(opt, more: TCmdStr);
     procedure Interpret_L_l(opt, more: TCmdStr);
     procedure Interpret_M_l(opt, more: TCmdStr);
@@ -154,7 +155,7 @@ uses
   SysUtils,
   version,
   cutils,cmsgs,
-  comphook,
+  comphook,cparallel,
   symtable,scanner,rabase,
   symconst,
 {$ifdef llvm}
@@ -1658,6 +1659,7 @@ begin
            'h' : Interpret_H_l(more);
            'i' : Interpret_I_l(more);
            'I' : Interpret_I_U(more,ispara);
+           'j' : Interpret_J_l(opt,more);
            'k' : Interpret_K_l(opt,more);
            'l' : Interpret_L_l(opt,more);
            'm' : Interpret_M_l(opt,more);
@@ -3433,6 +3435,26 @@ begin
     ParaIncludePath.AddPath(More,false)
   else
    includesearchpath.AddPath(More,false);
+end;
+
+
+procedure TOption.Interpret_J_l(opt, more: TCmdStr);
+var
+  n : longint;
+  code : word;
+begin
+  if more='' then
+    parallel_jobs:=-1
+  else if more='-' then
+    parallel_jobs:=0
+  else
+    begin
+      val(more,n,code);
+      if (code<>0) or (n<1) then
+        IllegalPara(opt)
+      else
+        parallel_jobs:=n;
+    end;
 end;
 
 
