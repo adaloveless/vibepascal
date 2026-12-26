@@ -1,0 +1,7 @@
+VibePascal v65, Win64: compiler, RTL and packages of one build
+Source commit: 6961b63596b4854bf44977ae178f29a5bcbabc07 (origin/main, 2026-12-26)
+Built: 2026-12-26 on x86_64-linux (lazdev): make -C compiler cycle RELEASE=1 (stage 2 = stage 3 byte for byte), then the Win64 compiler,
+       RTL, packages and utils cross-compiled with it. The other programs in bin/ are those of v64 (their sources did not change)
+ppcx64.exe md5 ecdca180bf0b278a4b7070e039320691
+ppcx64.exe sha256 d5455c96493b7e5af70c2994ca7e8728c380104cd2dc121eb62dcd403ef63029
+Units: 1807 PPUs, 3768 files. PPU FORMAT 209, as v63 and v64.

@@ -4,18 +4,18 @@
 # -- or just always fetch vibepascal-latest-win64-bin.tar.gz (byte copy of the
 # versioned tarball below) and read VERSION.txt inside it.
 
-version: v64
-source_commit: c48d4eaa24
-dist_commit: (the commit that introduced this v64 pointer -- git log -1 -- dist/win64/LATEST.txt; the pointer and the bytes it names land together)
-versioned_tarball: vibepascal-v64-c48d4eaa24-win64-bin.tar.gz
+version: v65
+source_commit: 6961b63596
+dist_commit: (the commit that introduced this v65 pointer -- git log -1 -- dist/win64/LATEST.txt; the pointer and the bytes it names land together)
+versioned_tarball: vibepascal-v65-6961b63596-win64-bin.tar.gz
 latest_tarball: vibepascal-latest-win64-bin.tar.gz
-units_tarball: vibepascal-v64-win64-units.tar.gz
-tarball_md5: ae2b85e6127133d8ec5780aa77c97936
-tarball_sha256: 2643bbdd93d0f55ad438d27cb7a1bfba38d6d7aed99f2063a5cc1e2762b49a39
-units_tarball_md5: e8bf33d69c312bb9c7d5f546d1425a9d
-units_tarball_sha256: 22121c770e5b98206acf358a5f40ba19c24dc042dc354a393254675e63c5e8d3
-ppcx64_exe_md5: 85ea2783c0b0a393ed589a9c13c374cd
-ppcx64_exe_sha256: 744af5335981fda0b4c87ffdd60073a33adc63797b7f969038423e0be7ea9cbd
+units_tarball: vibepascal-v65-win64-units.tar.gz
+tarball_md5: bf436c51303ac0df609e7e82af0d2f3d
+tarball_sha256: dd01485810816a4b7b94cbd480866fa514d2a02d1fe54a97a44f7904e8809b1d
+units_tarball_md5: 011f1e0dff91457cd6f01cfc7d743a63
+units_tarball_sha256: 06ae4107810bc56735f1f28b2c875def362a27e5d85b757efa650bb612f36542
+ppcx64_exe_md5: ecdca180bf0b278a4b7070e039320691
+ppcx64_exe_sha256: d5455c96493b7e5af70c2994ca7e8728c380104cd2dc121eb62dcd403ef63029
 date: 2026-12-26
 cut_date: 2026-12-26
-notes: v64 adds -j<n>, which compiles the units of a program with several processes at the same time, and fixes -Fa with a unit that is not compiled yet. Compiler AND units of one build, PPU format 209 as v63. Cross-compiled on Linux; checked under Wine, not on native Windows. Full record: dist/RELEASE-v64.txt
+notes: v65: -j<n> compiles the units of a program with several threads (v64: processes), faster and with the same result every time. Compiler AND units of one build, PPU format 209 as v63 and v64. Cross-compiled on Linux; checked under Wine, not on native Windows. Full record: dist/RELEASE-v65.txt

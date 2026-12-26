@@ -1,0 +1,33 @@
+VibePascal v65, Win64 and Linux x86_64: compiler, RTL and packages of one build
+Source commit: 6961b63596b4854bf44977ae178f29a5bcbabc07 (origin/main, 2026-12-26)
+Built: 2026-12-26 on x86_64-linux (lazdev): make -C compiler cycle RELEASE=1 (stage 2 = stage 3 byte for byte), then the Win64 compiler,
+       RTL, packages and utils cross-compiled with it. The other programs in bin/ are those of v64 (their sources did not change)
+Win64: ppcx64.exe md5 ecdca180bf0b278a4b7070e039320691, 1807 PPUs, 3768 files
+Linux: ppcx64 md5 84be3a32e0f566b38855717a0558f2af, 1689 PPUs, 3580 files
+PPU FORMAT 209, as v63 and v64
+
+WHAT IS NEW SINCE v64 (1 commit of main, compiler only; no RTL or package source changed)
+  - -j<n> now uses threads of one compiler process that share all units, not separate processes. -j = one per CPU, at most 8.
+    On 8 cores, without -j / v64 -j8 / v65 -j8:  TrickSocial for Win64 (505 units) 41 / 20 / 14 s
+    Without -j / v65 -j8:  Lazarus IDE with its packages (959 units, -gl) 100 / 30 s, the compiler itself 13 / 4 s
+  - the result of -j does not depend on the number of threads or on timing any more: .o, .ppu and program are byte for byte the same
+  - the Linux compiler needs glibc now (threads)
+  - without -j the output is that of v64, but compiling is about 5% slower
+
+UNITS. The RTL and package sources are those of v64; the names are those of v64 plus cthrcomp, cthrpool and cthrwait.
+
+CHECKED (on lazdev, Linux; Windows programs under Wine)
+  - the compiler compiles itself to a fixpoint, also with -j8, four generations; 180 builds with -j2 to -j12 on an overloaded machine
+    all gave the same bytes
+  - TrickSocial for Win64 (505 units): -j3, -j8 and -j16 give the same .o, .ppu and exe; without -j the same bytes as v64.
+    The program was not run
+  - the Lazarus IDE (959 units, -gl): -j3, -j8 and -j16 give the same .o and .ppu; every type reference in the debug information
+    is valid and all routines and parameters are there as without -j. It links; it was not started
+  - 581 programs of tests/test give the same result with v64, v65 and v65 -j4, but for two notes about inlining
+  - a second build without -B compiles nothing again; errors in the source are reported as without -j
+  - every unit of both sets loads (the few that every program uses already cannot be named again)
+  - dist/win64-runtime-proof.sh; ppcx64.exe -j8 under Wine writes the same compiler as the Linux one does
+  - the compiler source also compiles for macOS on arm64 (uses processes there, as v64)
+KNOWN: compiling the compiler itself with this complete unit set in the path (it has the compiler's own units) ends in an access
+violation. v64 does the same. Use the RTL units alone for that, as the Makefile does.
+NOT CHECKED: native Windows, macOS, lazbuild and the IDE with -j. No darwin, arm or i386 archives of v65; they build from source.
