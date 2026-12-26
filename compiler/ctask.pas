@@ -227,8 +227,8 @@ begin
 end;
 
 procedure ttask_handler.finishmodule(m: tmodule);
-{ finish loading special units added by the compiler itself, e.g. variants.ppu
-  No reloads, no recompiles }
+{ finish loading special units added by the compiler itself, e.g. variants.ppu,
+  or given with -Fa. Units without a usable .ppu are compiled }
 
   function find_cancontinue(root: tmodule): tmodule;
   var
@@ -241,12 +241,13 @@ procedure ttask_handler.finishmodule(m: tmodule);
 
     if root.do_recompile then
       begin
-        // e.g. system.ppu not found
+        { stops if there are no sources, e.g. system.ppu not found }
         tppumodule(root).check_sources_for_recompile;
-        writeln('ttask_handler.finishmodule ',root.modulename^,' ',root.statestr);
-        Internalerror(2026032615);
+        exit(root);
       end
-    else if not (root.state in [ms_registered,ms_load,ms_compiled,ms_processed]) then
+    else if not (root.state in [ms_registered,ms_load,ms_compile,
+        ms_compiling_wait,ms_compiling_waitintf,ms_compiling_waitimpl,
+        ms_compiling_waitfinish,ms_compiled_waitcrc,ms_compiled,ms_processed]) then
       begin
         writeln('ttask_handler.finishmodule ',root.modulename^,' ',root.statestr);
         Internalerror(2026030401);
@@ -315,9 +316,16 @@ begin
     next:=find_cancontinue(m);
     if next=nil then break;
     if state=nil then
-      state:=tglobalstate.create(true);
+      begin
+        state:=tglobalstate.create(true);
+        { recompiling a module frees the current symtable stacks }
+        tglobalstate.clear_state;
+      end;
     {$IF defined(DEBUG_CTASK) or defined(Debug_FreeParseMem)}Writeln('CTASK-finish: continuing ',next.ToString,' state=',next.statestr,' total-units=',loaded_units.Count,' tasks=',taskcount);{$ENDIF}
-    continue_module(next);
+    if next.do_recompile then
+      recompile_module(next)
+    else
+      continue_module(next);
   until false;
 
   tmodule.increase_cycle_stamp;
