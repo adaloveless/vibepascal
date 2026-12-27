@@ -4,18 +4,18 @@
 # -- or just always fetch vibepascal-latest-win64-bin.tar.gz (byte copy of the
 # versioned tarball below) and read VERSION.txt inside it.
 
-version: v65
-source_commit: 6961b63596
-dist_commit: (the commit that introduced this v65 pointer -- git log -1 -- dist/win64/LATEST.txt; the pointer and the bytes it names land together)
-versioned_tarball: vibepascal-v65-6961b63596-win64-bin.tar.gz
+version: v66
+source_commit: deda0ca784
+dist_commit: (the commit that introduced this v66 pointer -- git log -1 -- dist/win64/LATEST.txt; the pointer and the bytes it names land together)
+versioned_tarball: vibepascal-v66-deda0ca784-win64-bin.tar.gz
 latest_tarball: vibepascal-latest-win64-bin.tar.gz
-units_tarball: vibepascal-v65-win64-units.tar.gz
-tarball_md5: bf436c51303ac0df609e7e82af0d2f3d
-tarball_sha256: dd01485810816a4b7b94cbd480866fa514d2a02d1fe54a97a44f7904e8809b1d
-units_tarball_md5: 011f1e0dff91457cd6f01cfc7d743a63
-units_tarball_sha256: 06ae4107810bc56735f1f28b2c875def362a27e5d85b757efa650bb612f36542
-ppcx64_exe_md5: ecdca180bf0b278a4b7070e039320691
-ppcx64_exe_sha256: d5455c96493b7e5af70c2994ca7e8728c380104cd2dc121eb62dcd403ef63029
+units_tarball: vibepascal-v66-win64-units.tar.gz
+tarball_md5: b7c98231adffcde832a40d830cbced96
+tarball_sha256: 7960f26a207a3d4b43aebe3595d83636a475938b4e6f83675625a31354310fcc
+units_tarball_md5: d6131d13d7a16484a09f5c899dd7dca3
+units_tarball_sha256: 1188f772d3c69a605d0e2d257fb963df6e10f81d6a9b1846532383666ed7eba1
+ppcx64_exe_md5: c58414507157013dca14d399860a1fd4
+ppcx64_exe_sha256: 7e532c08ebbe9a4f225d19e37761bff2947d740580d9c6eaf634d7a2023331a1
 date: 2026-12-26
 cut_date: 2026-12-26
-notes: v65: -j<n> compiles the units of a program with several threads (v64: processes), faster and with the same result every time. Compiler AND units of one build, PPU format 209 as v63 and v64. Cross-compiled on Linux; checked under Wine, not on native Windows. Full record: dist/RELEASE-v65.txt
+notes: v66: -j<n> with 3 or more threads works on native Windows (v65 crashed there and went on with one CPU); TProcess.PipeBufferSize is used, so lazbuild no longer slows the compiler down. Compiler AND units of one build, PPU format 209 as v63 to v65. Needs Lazarus main of 2026-12-26 or later. Checked on native Windows 11. Full record: dist/RELEASE-v66.txt

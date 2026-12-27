@@ -1,16 +1,17 @@
 # VibePascal Win64 distribution
 
-## Latest: v65 (2026-12-26)
+## Latest: v66 (2026-12-26)
 
-Install or update VibePascal through `C:\Lazarus\auto-update.bat`. v65 is a matched pair:
+Install or update VibePascal through `C:\Lazarus\auto-update.bat`. v66 is a matched pair:
 
-- `vibepascal-v65-6961b63596-win64-bin.tar.gz`
-- `vibepascal-v65-win64-units.tar.gz`
+- `vibepascal-v66-deda0ca784-win64-bin.tar.gz`
+- `vibepascal-v66-win64-units.tar.gz`
 
 Never install one without the other: the PPU format is 209, and older units are refused. `LATEST.txt` holds the hashes and is the
-authoritative updater pointer; `dist/RELEASE-v65.txt` says what changed.
+authoritative updater pointer; `dist/RELEASE-v66.txt` says what changed.
 
-`-j` compiles the units of a program on several cores, since v65 with threads.
+`-j` compiles the units of a program on several cores with threads. Do not use v65 on Windows: with 3 or more threads it crashes and
+goes on with one CPU. v66 needs Lazarus main of 2026-12-26 or later.
 
 The sections below are retained as historical release notes.
 

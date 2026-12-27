@@ -1,0 +1,35 @@
+VibePascal v66, Win64 and Linux x86_64: compiler, RTL and packages of one build
+Source commit: deda0ca784bd10266612939d890a6d8f9f9af8be (origin/main, 2026-12-26)
+Built: 2026-12-26 on x86_64-linux (lazdev): make -C compiler cycle RELEASE=1 (stage 2 = stage 3 byte for byte), then the Win64 compiler,
+       RTL, packages and utils cross-compiled with it. The other programs in bin/ are those of v65 (their sources did not change)
+Win64: ppcx64.exe md5 c58414507157013dca14d399860a1fd4, 1807 PPUs, 3768 files
+Linux: ppcx64 md5 0dd771335ad24c5a1fe882adce3e5efc, 1689 PPUs, 3580 files
+PPU FORMAT 209, as v63 to v65
+
+WHAT IS NEW SINCE v65 (2 commits of main: one line in the compiler, one in fcl-process)
+  - Windows: -j with 3 or more threads crashed; the compiler then started again without threads, so everything was compiled on one CPU.
+    A Lazarus program of 553 units, through lazbuild on Windows 11, 32 logical CPUs:  v64 136 to 145 s, v66 21 to 25 s
+  - Windows: TProcess.PipeBufferSize was ignored, every pipe was 1 KB. lazbuild reads the messages of the compiler through such a
+    pipe and slowed it down to about 20 KB of messages per second. It has to be built again with these units to get faster
+  - the code the compiler writes is that of v65
+LAZARUS: v65 and v66 need Lazarus main of 2026-12-26 or later (99fb40dd91, components/lazedit/xregexpr.pas). Older sources stop with
+"You cannot undefine UnicodeRE for Unicode Delphi versions".
+
+UNITS. The names are those of v65. Only globstat, process and (Win64) processunicode have other object files than in v65.
+
+CHECKED ON NATIVE WINDOWS 11 (32 logical CPUs, NTFS) with these files, before they were published
+  - ppcx64.exe compiles the compiler (253 units) with -j3, -j8 and -j16: no fallback, all 503 files the same; without -j too
+  - a Lazarus program of 553 units through lazbuild: 25 s, one compiler process with 8 threads, while other programs were compiling;
+    21 s on a quieter machine. The very first build took 88 s, because the Lazarus packages were compiled again too.
+    The program was not started; its bytes are those of the build before
+  - the Lazarus IDE with its packages (883 units in the last step) is built in 43 s. The IDE built from the same source was started before
+    and opened a project
+  - a small program with -j, -j3 and without; an error in the source is reported with exit code 1 and the right line
+CHECKED ON LINUX (lazdev)
+  - the compiler compiles itself to a fixpoint (stage 2 = stage 3)
+  - compared with v65: of all object files only globstat, process and (Win64) processunicode differ; of all .ppu only globstat, apart
+    from the dates of the sources
+  - every unit of both sets loads (the few that every program uses already cannot be named again)
+  - dist/win64-runtime-proof.sh under Wine; tests tparallel1 and tparallel2 with the Linux archives
+KNOWN: as in v65, compiling the compiler itself with this complete unit set in the path ends in an access violation. Use the RTL units.
+NOT CHECKED: macOS. The programs of tests/test were not run again. No darwin, arm or i386 archives of v66; they build from source.

@@ -1,17 +1,18 @@
-VibePascal v65, Linux x86_64: compiler, RTL and packages of one build
-Source commit: 6961b63596b4854bf44977ae178f29a5bcbabc07 (origin/main, 2026-12-26)
+VibePascal v66, Linux x86_64: compiler, RTL and packages of one build
+Source commit: deda0ca784bd10266612939d890a6d8f9f9af8be (origin/main, 2026-12-26)
 Built: 2026-12-26 on x86_64-linux (lazdev): make -C compiler cycle RELEASE=1 (stage 2 = stage 3 byte for byte), the two
        whole-program-optimised stages after them, then rtl_all, packages_all and utils_all with it
-ppcx64 md5 84be3a32e0f566b38855717a0558f2af
-ppcx64 sha256 1501d14bb96b43259c47856fafd6d8f7507e97c3266a4769adc3b203be7b233a
-Units: 1689 PPUs, 3580 files. PPU FORMAT 209, as v63 and v64.
+ppcx64 md5 0dd771335ad24c5a1fe882adce3e5efc
+ppcx64 sha256 b9e61dec585d579c9f355f88dca19863da1c386a1f4a88f9d3869fe04263e1b5
+Units: 1689 PPUs, 3580 files. PPU FORMAT 209, as v63 to v65.
 
 bin and units go in together: PPU format 209, the v59 units (208) are refused.
 
-WHAT IS NEW SINCE v64 (1 commit of main, compiler only; no RTL or package source changed)
-  - -j<n> now uses threads of one compiler process that share all units, not separate processes. -j = one per CPU, at most 8.
-    On 8 cores, without -j / v64 -j8 / v65 -j8:  TrickSocial for Win64 (505 units) 41 / 20 / 14 s
-    Without -j / v65 -j8:  Lazarus IDE with its packages (959 units, -gl) 100 / 30 s, the compiler itself 13 / 4 s
-  - the result of -j does not depend on the number of threads or on timing any more: .o, .ppu and program are byte for byte the same
-  - the Linux compiler needs glibc now (threads)
-  - without -j the output is that of v64, but compiling is about 5% slower
+WHAT IS NEW SINCE v65 (2 commits of main: one line in the compiler, one in fcl-process)
+  - Windows: -j with 3 or more threads crashed; the compiler then started again without threads, so everything was compiled on one CPU.
+    A Lazarus program of 553 units, through lazbuild on Windows 11, 32 logical CPUs:  v64 136 to 145 s, v66 21 to 25 s
+  - Windows: TProcess.PipeBufferSize was ignored, every pipe was 1 KB. lazbuild reads the messages of the compiler through such a
+    pipe and slowed it down to about 20 KB of messages per second. It has to be built again with these units to get faster
+  - the code the compiler writes is that of v65
+LAZARUS: v65 and v66 need Lazarus main of 2026-12-26 or later (99fb40dd91, components/lazedit/xregexpr.pas). Older sources stop with
+"You cannot undefine UnicodeRE for Unicode Delphi versions".
