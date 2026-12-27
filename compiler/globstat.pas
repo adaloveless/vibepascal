@@ -213,6 +213,10 @@ var
       { handle the postponed case first }
       oldcurrent_filepos:=current_filepos;
       old_settings:=current_settings;
+      { a ppu has no local message settings. Those in current_settings belong to the
+        module that was compiled before, which frees them when it is done }
+      if current_module.fromppu then
+        old_settings.pmessage:=nil;
       old_verbosity:=status.verbosity;
 
       old_asmdata:=current_asmdata;
